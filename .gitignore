@@ -1,0 +1,41 @@
+# .NET build and test output
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+[Tt]est[Rr]esults/
+*.trx
+*.coverage
+*.coveragexml
+*.binlog
+
+# IDE and local user settings
+.vs/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+_ReSharper*/
+*.DotSettings.user
+
+# Local configuration and certificates
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+secrets.json
+*.pfx
+*.p12
+*.snk
+
+# Local database files and logs
+*.mdf
+*.ldf
+*.bak
+*.log
+
+# OS and agent-local files
+.DS_Store
+Thumbs.db
+.codex/

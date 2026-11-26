@@ -1,0 +1,76 @@
+using QuanLyThieuNhi.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using QuanLyThieuNhi.Application;
+using QuanLyThieuNhi.Application.Models;
+using QuanLyThieuNhi.Infrastructure;
+using QuanLyThieuNhi.Installers;
+using Microsoft.AspNetCore.Identity;
+using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Persistence;
+using QuanLyThieuNhi.Persistence.Identity;
+using QuanLyThieuNhi.Persistence.Seed;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Add services to the container.
+builder.Services.InstallServicesInAssembly(builder.Configuration);
+builder.Services.AddGiaoLyVienAuthorization();
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var errors = context.ModelState
+                .SelectMany(entry => entry.Value!.Errors)
+                .Select(error => new ApiResultError(
+                    ApiResultErrorCodes.ModelValidation,
+                    error.Exception is null && !string.IsNullOrWhiteSpace(error.ErrorMessage)
+                        ? error.ErrorMessage
+                        : "Dữ liệu gửi lên không hợp lệ."))
+                .ToArray();
+
+            return new BadRequestObjectResult(ApiResult<object>.Failure(errors));
+        };
+    });
+// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+builder.Services.AddOpenApi();
+
+var app = builder.Build();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+
+
+if (app.Configuration.GetValue<bool>("AuthorizationSeed:Enabled"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<Role>>();
+    await AuthorizationSeeder.SeedAsync(context, roleManager);
+}
+
+if (app.Configuration.GetValue<bool>("BootstrapAdmin:Enabled"))
+{
+    var userName = app.Configuration["BootstrapAdmin:UserName"]
+        ?? throw new InvalidOperationException("Thiếu BootstrapAdmin:UserName.");
+
+    var password = app.Configuration["BootstrapAdmin:Password"]
+        ?? throw new InvalidOperationException("Thiếu BootstrapAdmin:Password.");
+
+    await using var scope = app.Services.CreateAsyncScope();
+    var seeder = scope.ServiceProvider.GetRequiredService<IdentitySeeder>();
+
+    await seeder.CreateFirstAdminAsync(userName, password);
+}
+
+app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();
