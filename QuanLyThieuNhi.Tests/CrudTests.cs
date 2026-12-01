@@ -13,8 +13,10 @@ using QuanLyThieuNhi.Application.Commands.LopCommand.UpdateLop;
 using QuanLyThieuNhi.Application.Commands.ThieuNhiCommand;
 using QuanLyThieuNhi.Application.Commands.GhiDanhCommand;
 using QuanLyThieuNhi.Application.Commands.NamHocCommand;
+using QuanLyThieuNhi.Application.Commands.QrCommand;
 using QuanLyThieuNhi.Application.Queries.GhiDanh;
 using QuanLyThieuNhi.Application.Queries.NamHoc;
+using QuanLyThieuNhi.Application.Queries.Qr;
 using QuanLyThieuNhi.Application.Exceptions;
 using QuanLyThieuNhi.Application.Interfaces;
 using QuanLyThieuNhi.Application.Models.Dtos;
@@ -54,6 +56,7 @@ public sealed class CrudTests : IAsyncLifetime
         services.AddScoped<IThieuNhiService, ThieuNhiService>();
         services.AddScoped<INamHocService, NamHocService>();
         services.AddScoped<IGhiDanhService, GhiDanhService>();
+        services.AddScoped<IPersonQrCodeService, PersonQrCodeService>();
         _services = services.BuildServiceProvider();
         await using var scope = _services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
@@ -260,6 +263,85 @@ public sealed class CrudTests : IAsyncLifetime
         }));
         Assert.Equal(787, Assert.IsType<SqliteException>(mismatchedClass.InnerException).SqliteExtendedErrorCode);
         Assert.Equal(year, (await Read(db => db.GhiDanhs.SingleAsync())).NamHocId);
+    }
+
+    [Theory]
+    [InlineData(QrPersonKind.GiaoLyVien)]
+    [InlineData(QrPersonKind.ThieuNhi)]
+    public async Task PersonQr_ExplicitIssueReadRotateAndPersonDelete(QrPersonKind kind)
+    {
+        Guid personId;
+        if (kind == QrPersonKind.GiaoLyVien)
+        {
+            personId = await Send(new CreateGiaoLyVienCommand("Maria", "Nguyễn Thị", "An", Birthday, Gender.Female));
+        }
+        else
+        {
+            var year = await CreateYear(2025);
+            var lop = await Send(new CreateLopCommand(PhanNganh.AuNhi, "Lớp A", year));
+            personId = await Send(new CreateThieuNhiCommand("Maria", "Nguyễn Thị", "An", Birthday, Gender.Female, lop, ""));
+            var ghiDanh = Assert.Single(await Send(new GetGhiDanhListQuery(ThieuNhiId: personId)));
+            await Send(new DeleteGhiDanhCommand(ghiDanh.Id));
+        }
+
+        var read = new GetPersonQrCodeQuery(kind, personId);
+        await Assert.ThrowsAsync<NotFoundException>(() => Send(read));
+        await Assert.ThrowsAsync<NotFoundException>(() => Send(new RotatePersonQrCodeCommand(kind, personId)));
+        Assert.Equal(0, await Read(db => db.PersonQrCodes.CountAsync()));
+
+        var issue = new IssuePersonQrCodeCommand(kind, personId);
+        await Send(issue);
+        var code = await Send(read);
+        Assert.Matches("^[0-9A-F]{64}$", code);
+        Assert.Equal(new QrOwner(kind, personId), await Send(new ResolvePersonQrQuery(code, null)));
+        await Assert.ThrowsAsync<ValidationException>(() => Send(new ResolvePersonQrQuery("Maria", null)));
+        await Write(async db => SetOldTimestamps(await db.PersonQrCodes.SingleAsync()));
+
+        await Send(issue);
+        Assert.Equal(code, await Send(read));
+        Assert.Equal(LastUpdated, (await Read(db => db.PersonQrCodes.SingleAsync())).UpdatedAt);
+        await Send(new RotatePersonQrCodeCommand(kind, personId));
+        var replacement = await Send(read);
+        Assert.NotEqual(code, replacement);
+        AssertNewTimestamp(await Read(db => db.PersonQrCodes.SingleAsync()));
+        await Assert.ThrowsAsync<NotFoundException>(() => Send(new ResolvePersonQrQuery(code, null)));
+        Assert.Equal(new QrOwner(kind, personId), await Send(new ResolvePersonQrQuery(replacement, null)));
+
+        if (kind == QrPersonKind.GiaoLyVien)
+        {
+            await Send(new DeleteGiaoLyVienCommand(personId));
+        }
+        else
+        {
+            await Send(new DeleteThieuNhiCommand(personId));
+        }
+        await Assert.ThrowsAsync<NotFoundException>(() => Send(new ResolvePersonQrQuery(replacement, null)));
+        Assert.Equal(0, await Read(db => db.PersonQrCodes.CountAsync()));
+    }
+
+    [Fact]
+    public async Task PersonQr_ChildScanShowsRequestedYearOrLatestEnrollment()
+    {
+        var firstYear = await CreateYear(2025);
+        var secondYear = await CreateYear(2026);
+        var firstClass = await Send(new CreateLopCommand(PhanNganh.AuNhi, "Lớp A", firstYear));
+        var secondClass = await Send(new CreateLopCommand(PhanNganh.ThieuNhi, "Lớp B", secondYear));
+        var child = await Send(new CreateThieuNhiCommand(
+            "Maria", "Nguyễn Thị", "An", Birthday, Gender.Female, firstClass, "0900000000"));
+        await Send(new CreateGhiDanhCommand(child, secondClass, secondYear));
+        await Send(new IssuePersonQrCodeCommand(QrPersonKind.ThieuNhi, child));
+        var code = await Send(new GetPersonQrCodeQuery(QrPersonKind.ThieuNhi, child));
+        var owner = await Send(new ResolvePersonQrQuery(code, firstYear));
+
+        var requested = await Send(new GetQrScanDetailsQuery(owner, firstYear));
+        Assert.Equal("thieuNhi", requested.Loai);
+        Assert.Equal(child, requested.Id);
+        Assert.Equal("An", requested.Ten);
+        Assert.Equal(new QrClassDto(firstYear, firstClass, "Lớp A", PhanNganh.AuNhi), requested.Lop);
+        Assert.Equal(new QrClassDto(secondYear, secondClass, "Lớp B", PhanNganh.ThieuNhi),
+            (await Send(new GetQrScanDetailsQuery(owner, null))).Lop);
+        Assert.Null((await Send(new GetQrScanDetailsQuery(owner, Guid.NewGuid()))).Lop);
+        Assert.Equal(2, await Read(db => db.GhiDanhs.CountAsync()));
     }
 
     private Task<Guid> CreateYear(int year) =>

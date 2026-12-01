@@ -24,6 +24,9 @@ namespace QuanLyThieuNhi.Persistence
         private const string GhiDanhNamHocConstraint = "FK_GhiDanhs_NamHocs_NamHocId";
         private const string LopNameIndex = "IX_Lops_NamHocId_PhanNganh_TenLop";
         private const string GhiDanhChildYearIndex = "IX_GhiDanhs_ThieuNhiId_NamHocId";
+        private const string QrCodeIndex = "IX_PersonQrCodes_Code";
+        private const string QrGiaoLyVienIndex = "IX_PersonQrCodes_GiaoLyVienId";
+        private const string QrThieuNhiIndex = "IX_PersonQrCodes_ThieuNhiId";
 
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
@@ -33,6 +36,7 @@ namespace QuanLyThieuNhi.Persistence
         public DbSet<ThieuNhi> ThieuNhis => Set<ThieuNhi>();
         public DbSet<NamHoc> NamHocs => Set<NamHoc>();
         public DbSet<GhiDanh> GhiDanhs => Set<GhiDanh>();
+        public DbSet<PersonQrCode> PersonQrCodes => Set<PersonQrCode>();
 
 
         public DbSet<Function> Functions => Set<Function>();
@@ -69,7 +73,7 @@ namespace QuanLyThieuNhi.Persistence
                 return await SaveChangesAsync(cancellationToken);
             }
             catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(
-                entry => entry.Entity is GiaoLyVien or Lop or ThieuNhi or NamHoc or GhiDanh))
+                entry => entry.Entity is GiaoLyVien or Lop or ThieuNhi or NamHoc or GhiDanh or PersonQrCode))
             {
                 throw new ResourceConflictException("Bản ghi vừa thay đổi. Hãy tải lại dữ liệu.", ex);
             }
@@ -107,7 +111,11 @@ namespace QuanLyThieuNhi.Persistence
             {
                 throw new ResourceConflictException("Thiếu nhi đã ghi danh trong năm học này.", ex);
             }
-
+            catch (DbUpdateException ex) when (IsUniqueConflict(ex, QrCodeIndex)
+                || IsUniqueConflict(ex, QrGiaoLyVienIndex) || IsUniqueConflict(ex, QrThieuNhiIndex))
+            {
+                throw new ResourceConflictException("Không thể cấp mã QR do xung đột dữ liệu. Hãy thử lại.", ex);
+            }
         }
 
         internal static bool IsForeignKeyConflict(DbUpdateException exception, string constraint) =>
@@ -131,6 +139,7 @@ namespace QuanLyThieuNhi.Persistence
             modelBuilder.ApplyConfiguration(new NamHocConfiguration());
             modelBuilder.ApplyConfiguration(new LopConfiguration());
             modelBuilder.ApplyConfiguration(new GhiDanhConfiguration());
+            modelBuilder.ApplyConfiguration(new PersonQrCodeConfiguration());
 
             modelBuilder.Entity<Function>().HasData(new Function
             {

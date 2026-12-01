@@ -6,6 +6,7 @@ using QuanLyThieuNhi.Domain.Constants.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using QuanLyThieuNhi.Domain.Enums;
 using QuanLyThieuNhi.Models.Requests;
+using QuanLyThieuNhi.Models;
 
 namespace QuanLyThieuNhi.Controllers
 {
@@ -73,6 +74,37 @@ namespace QuanLyThieuNhi.Controllers
         [Permission(FunctionIds.GiaoLyVien, ActionIds.Update, allowActiveAdmin: true)]
         public Task<IActionResult> Update([FromRoute] Guid id, [FromBody] UpdateGiaoLyVienBody body, CancellationToken ct)
             => Handler(new RequestUpdateGiaoLyVien(id, body), ct);
+
+        [HttpPost("{id:guid}/qr")]
+        [Permission(FunctionIds.GiaoLyVien, ActionIds.Update, allowActiveAdmin: true)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
+        public Task<IActionResult> IssueQr([FromRoute] Guid id, CancellationToken ct)
+            => Handler(new RequestIssuePersonQrCode(QrPersonKind.GiaoLyVien, id), ct);
+
+        [HttpGet("{id:guid}/qr")]
+        [Permission(FunctionIds.GiaoLyVien, ActionIds.View, allowActiveAdmin: true)]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, "image/png")]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetQr([FromRoute] Guid id, CancellationToken ct)
+        {
+            var request = new RequestGetPersonQrCode(QrPersonKind.GiaoLyVien, id);
+            var code = await SendAsync(request.ToRequest(), ct);
+            return File(QrPng.Render(code), "image/png");
+        }
+
+        [HttpPost("{id:guid}/qr/rotate")]
+        [Permission(FunctionIds.GiaoLyVien, ActionIds.Update, allowActiveAdmin: true)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
+        public Task<IActionResult> RotateQr([FromRoute] Guid id, CancellationToken ct)
+            => Handler(new RequestRotatePersonQrCode(QrPersonKind.GiaoLyVien, id), ct);
 
         [HttpDelete("{id:guid}")]
         [Permission(FunctionIds.GiaoLyVien, ActionIds.Delete, allowActiveAdmin: true)]

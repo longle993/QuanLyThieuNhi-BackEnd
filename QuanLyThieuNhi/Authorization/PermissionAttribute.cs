@@ -7,11 +7,14 @@ namespace QuanLyThieuNhi.Authorization;
 public sealed class PermissionAttribute : AuthorizeAttribute
 {
     public PermissionAttribute(string functionId, string actionId, bool allowActiveAdmin = false)
+        => Policy = GetPolicyName(functionId, actionId, allowActiveAdmin);
+
+    internal static string GetPolicyName(string functionId, string actionId, bool allowActiveAdmin)
     {
         var prefix = allowActiveAdmin
             ? PermissionPolicyProvider.OrActiveAdminPrefix
             : PermissionPolicyProvider.Prefix;
 
-        Policy = $"{prefix}{functionId}:{actionId}";
+        return $"{prefix}{functionId}:{actionId}";
     }
 }
