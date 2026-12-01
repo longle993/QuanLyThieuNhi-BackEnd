@@ -13,12 +13,6 @@ namespace QuanLyThieuNhi.Application.Commands.GiaoLyVienCommand.AddGiaoLyVien
         
         public async Task<Guid> Handle(CreateGiaoLyVienCommand request, CancellationToken cancellationToken)
         {
-            var isDuplicate = await service.AnyAsync(x => x.TenThanh == request.TenThanh && x.HoTenDem == request.HoTenDem && x.Ten == request.Ten, cancellationToken);
-            if (isDuplicate)
-            {
-                throw new AlreadyExistsException($"Giáo lý viên {request.TenThanh} {request.HoTenDem} {request.Ten} đã tồn tại.");
-            }
-
             var now = DateTime.UtcNow;
             var giaoLyVien = new GiaoLyVien
             {
@@ -31,8 +25,16 @@ namespace QuanLyThieuNhi.Application.Commands.GiaoLyVienCommand.AddGiaoLyVien
                 UpdatedAt = now
             };
 
-            service.Add(giaoLyVien);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveSerializableAsync(async ct =>
+            {
+                if (await service.AnyAsync(x => x.TenThanh == request.TenThanh
+                    && x.HoTenDem == request.HoTenDem && x.Ten == request.Ten, ct))
+                {
+                    throw new AlreadyExistsException($"Giáo lý viên {request.TenThanh} {request.HoTenDem} {request.Ten} đã tồn tại.");
+                }
+
+                service.Add(giaoLyVien);
+            }, cancellationToken);
             return giaoLyVien.Id;
         }
     }

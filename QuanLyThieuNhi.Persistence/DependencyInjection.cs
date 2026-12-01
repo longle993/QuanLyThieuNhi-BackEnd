@@ -7,7 +7,7 @@ using QuanLyThieuNhi.Persistence.Configurations;
 using QuanLyThieuNhi.Persistence.Repositories;
 using QuanLyThieuNhi.Persistence.Identity;
 using QuanLyThieuNhi.Persistence.Services;
-using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Domain.Entities.Authorization;
 
 namespace QuanLyThieuNhi.Persistence
 {

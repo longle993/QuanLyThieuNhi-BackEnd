@@ -44,6 +44,10 @@ namespace QuanLyThieuNhi.Persistence.Identity
 
                 throw new InvalidOperationException("Không thể cập nhật liên kết tài khoản");
             }
+            catch (DbUpdateException ex) when (AppDbContext.IsForeignKeyConflict(ex, AppDbContext.GiaoLyVienAccountConstraint))
+            {
+                return AssignGiaoLyVienResult.GiaoLyVienNotFound;
+            }
             catch(DbUpdateException ex) when (
                 ex.InnerException is SqlException sqlException && (sqlException.Number is 2601 or 2627)
                 && sqlException.Message.Contains("IX_AspNetUsers_GiaoLyVienId", StringComparison.OrdinalIgnoreCase))

@@ -1,18 +1,24 @@
 using QuanLyThieuNhi.Persistence.Configurations;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using QuanLyThieuNhi.Application.Exceptions;
 using QuanLyThieuNhi.Application.Interfaces;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
 using QuanLyThieuNhi.Persistence.Identity;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Text;
+using QuanLyThieuNhi.Domain.Entities.Authorization;
 
 namespace QuanLyThieuNhi.Persistence
 {
     public class AppDbContext : IdentityDbContext<ApplicationUser, Role, Guid>, IUnitOfWork
     {
+        internal const string GiaoLyVienAccountConstraint = "FK_AspNetUsers_GiaoLyViens_GiaoLyVienId";
+
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }
@@ -24,6 +30,51 @@ namespace QuanLyThieuNhi.Persistence
         public DbSet<SystemAction> Actions => Set<SystemAction>();
         public DbSet<ActionInFunction> ActionInFunctions => Set<ActionInFunction>();
         public DbSet<Permission> Permissions => Set<Permission>();
+
+        async Task IUnitOfWork.SaveSerializableAsync(Func<CancellationToken, Task> stageChanges, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await using var transaction = await Database.BeginTransactionAsync(
+                    IsolationLevel.Serializable, cancellationToken);
+                await stageChanges(cancellationToken);
+                await SaveChangesWithConflictTranslationAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (SqlException ex) when (ex.Number == 1205)
+            {
+                throw new ResourceConflictException("Dữ liệu vừa thay đổi. Hãy thử lại.", ex);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 1205 })
+            {
+                throw new ResourceConflictException("Dữ liệu vừa thay đổi. Hãy thử lại.", ex);
+            }
+        }
+
+        Task<int> IUnitOfWork.SaveChangesAsync(CancellationToken cancellationToken) => SaveChangesWithConflictTranslationAsync(cancellationToken);
+
+        private async Task<int> SaveChangesWithConflictTranslationAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(
+                entry => entry.Entity is GiaoLyVien))
+            {
+                throw new ResourceConflictException("Bản ghi vừa thay đổi. Hãy tải lại dữ liệu.", ex);
+            }
+            catch (DbUpdateException ex) when (IsForeignKeyConflict(ex, GiaoLyVienAccountConstraint))
+            {
+                throw new ResourceConflictException("Giáo lý viên đã gắn với tài khoản.", ex);
+            }
+
+        }
+
+        internal static bool IsForeignKeyConflict(DbUpdateException exception, string constraint) =>
+            exception.InnerException is SqlException { Number: 547 } sqlException
+            && sqlException.Message.Contains($"\"{constraint}\"", StringComparison.Ordinal);
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

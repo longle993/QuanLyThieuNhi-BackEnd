@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Domain.Entities.Authorization;
 using System;
 using System.Collections.Generic;
 using System.Text;

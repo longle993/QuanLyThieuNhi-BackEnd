@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using QuanLyThieuNhi.Application.Interfaces;
-using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Domain.Entities.Authorization;
 
 namespace QuanLyThieuNhi.Persistence.Services;
 

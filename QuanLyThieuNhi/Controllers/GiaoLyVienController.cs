@@ -1,92 +1,56 @@
-using MediatR;
 using QuanLyThieuNhi.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using FluentValidation;
-using QuanLyThieuNhi.Application.Commands.GiaoLyVienCommand.AddGiaoLyVien;
 using QuanLyThieuNhi.Application.Models;
-using QuanLyThieuNhi.Application.Exceptions;
 using QuanLyThieuNhi.Application.Models.Dtos;
-using QuanLyThieuNhi.Application.Queries.GiaoLyVien;
-using QuanLyThieuNhi.Domain.Exceptions;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
 using Microsoft.AspNetCore.Authorization;
-using QuanLyThieuNhi.Application.Commands.GiaoLyVienCommand.AssignGiaoLyVienUser;
-using QuanLyThieuNhi.Application.Interfaces;
 using QuanLyThieuNhi.Domain.Enums;
-using QuanLyThieuNhi.Application.Commands.GiaoLyVienCommand.UpdateGiaoLyVien;
+using QuanLyThieuNhi.Models.Requests;
 
 namespace QuanLyThieuNhi.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
     [Authorize]
-    public class GiaoLyVienController : ControllerBase
+    public class GiaoLyVienController : BaseController
     {
-
-        private readonly ISender _sender;
-        public GiaoLyVienController(ISender sender)
-        {
-            _sender = sender;
-        }
+        [HttpGet]
+        [Permission(FunctionIds.GiaoLyVien, ActionIds.View, allowActiveAdmin: true)]
+        [ProducesResponseType<ApiResult<IReadOnlyList<GiaoLyVienListItemDto>>>(StatusCodes.Status200OK)]
+        public Task<ActionResult<ApiResult<IReadOnlyList<GiaoLyVienListItemDto>>>> GetList(CancellationToken ct)
+            => Handler(new RequestGetGiaoLyVienList(), ct);
 
         [HttpGet("{id:guid}")]
         [ProducesResponseType<ApiResult<GiaoLyVienDto>>(StatusCodes.Status200OK)]
-        [ProducesResponseType<ApiResult<GiaoLyVienDto>>(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult<ApiResult<GiaoLyVienDto?>>> GetById(Guid id, CancellationToken ct)
-        {
-            try
-            {
-                var giaoLyVien = await _sender.Send(new GetGiaoLyVienByIdQuery(id), ct);
-                return Ok(ApiResult<GiaoLyVienDto?>.Success(giaoLyVien));
-            }
-            catch (NotFoundException)
-            {
-                return NotFound(ApiResult<GiaoLyVienDto?>.Failure(
-                    [new ApiResultError(ApiResultErrorCodes.NotFound, "Không tìm thấy giáo lý viên.")]));
-            }
-        }
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
+        public Task<ActionResult<ApiResult<GiaoLyVienDto?>>> GetById([FromRoute] Guid id, CancellationToken ct)
+            => Handler(new RequestGetGiaoLyVienById { Id = id }, ct);
+
 
         [HttpPost]
         [Authorize(Policy = GiaoLyVienAuthorization.AdminPolicy)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status201Created)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
-        public async Task<ActionResult<ApiResult<object>>> Create([FromBody] RequestCreateGiaoLyVienDto request, CancellationToken cancellationToken)
-        {
-            var command = new CreateGiaoLyVienCommand(request.TenThanh, request.HoTenDem, request.Ten, request.NgaySinh, request.GioiTinh);
-            try
-            {
-                var id = await _sender.Send(command, cancellationToken);
-                return CreatedAtAction(nameof(GetById), new { id }, ApiResult<object>.Success(new { id }));
-            }
-            catch (AlreadyExistsException exception)
-            {
-                return Conflict(ApiResult<object>.Failure(
-                    [new ApiResultError(ApiResultErrorCodes.Conflict, exception.Message)]));
-            }
-            catch (ValidationException exception)
-            {
-                var errors = exception.Errors.Select(error =>
-                    new ApiResultError(ApiResultErrorCodes.ModelValidation, error.ErrorMessage));
-                return BadRequest(ApiResult<object>.Failure(errors.ToArray()));
-            }
-        }
+        public async Task<ActionResult<ApiResult<object>>> Create([FromBody] RequestCreateGiaoLyVien request, CancellationToken ct)
+            => await Handler(request, ct, nameof(GetById));
+
 
         [Authorize(Policy = GiaoLyVienAuthorization.AdminPolicy)]
         [HttpPut("{giaoLyVienId:guid}/user")]
-        public async Task<ActionResult<ApiResult<object>>> AssignUser(Guid giaoLyVienId, [FromBody] AssignUserRequest request, CancellationToken ct)
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<ApiResult<object>>> AssignUser(RequestAssignGiaoLyVienUser request, CancellationToken ct)
+            => await Handler(request, ct, result => MapAssignmentResult(result, request));
+
+        private ActionResult<ApiResult<object>> MapAssignmentResult(
+            AssignGiaoLyVienResult result, RequestAssignGiaoLyVienUser request)
         {
-            if (giaoLyVienId == Guid.Empty || request.UserId == Guid.Empty)
-            {
-                return BadRequest(ApiResult<object>.Failure([new ApiResultError(ApiResultErrorCodes.ModelValidation, "ID không hợp lệ")]));
-            }
-
-            var result = await _sender.Send(new AssignGiaoLyVienUserCommand(giaoLyVienId, request.UserId), ct);
-
             return result switch
             {
                 AssignGiaoLyVienResult.Assigned =>
-                    Ok(ApiResult<object>.Success(new { giaoLyVienId, userId = request.UserId })),
+                    Ok(ApiResult<object>.Success(new { giaoLyVienId = request.GiaoLyVienId, userId = request.Body.UserId })),
                 AssignGiaoLyVienResult.AccountNotFound =>
                     NotFound(AssignmentError(ApiResultErrorCodes.NotFound, "Không tìm thấy tài khoản.")),
                 AssignGiaoLyVienResult.GiaoLyVienNotFound =>
@@ -101,33 +65,28 @@ namespace QuanLyThieuNhi.Controllers
             };
         }
 
-        [HttpPatch("{id:guid}")]
+        [HttpPut("{id:guid}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
         [Permission(FunctionIds.GiaoLyVien, ActionIds.Update, allowActiveAdmin: true)]
-        public async Task<ActionResult<ApiResult<object>>> Update([FromRoute] Guid id, [FromBody] RequestUpdateGiaoLyVienDto request, CancellationToken ct)
-        {
-            try
-            {
-                await _sender.Send(new UpdateGiaoLyVienCommand(id, request.TenThanh, request.HoTenDem, request.Ten, request.NgaySinh, request.GioiTinh), ct);
-                return NoContent();
-            }
-            catch(NotFoundException)
-            {
-                return NotFound(ApiResult<object>.Failure([new ApiResultError(ApiResultErrorCodes.NotFound, "Không tìm thấy giáo lý viên.")]));
-            }
-            catch(ValidationException exception)
-            {
-                var errors = exception.Errors.Select(error =>
-                    new ApiResultError(ApiResultErrorCodes.ModelValidation, error.ErrorMessage));
-                return BadRequest(ApiResult<object>.Failure(errors.ToArray()));
-            }
+        public Task<IActionResult> Update([FromRoute] Guid id, [FromBody] UpdateGiaoLyVienBody body, CancellationToken ct)
+            => Handler(new RequestUpdateGiaoLyVien(id, body), ct);
 
+        [HttpDelete("{id:guid}")]
+        [Permission(FunctionIds.GiaoLyVien, ActionIds.Delete, allowActiveAdmin: true)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
+        public Task<IActionResult> Delete([FromRoute] Guid id, CancellationToken ct)
+            => Handler(new RequestDeleteGiaoLyVien(id), ct);
 
-        }
         private static ApiResult<object> AssignmentError(ApiResultErrorCodes code, string message)
         {
             return ApiResult<object>.Failure([new ApiResultError(code, message)]);
         }
     }
 
-    public sealed record AssignUserRequest(Guid UserId);
 }

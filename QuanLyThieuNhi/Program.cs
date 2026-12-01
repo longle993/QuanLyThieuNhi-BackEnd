@@ -1,11 +1,11 @@
-using QuanLyThieuNhi.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using QuanLyThieuNhi.Application;
 using QuanLyThieuNhi.Application.Models;
-using QuanLyThieuNhi.Infrastructure;
+using QuanLyThieuNhi.Authorization;
+using QuanLyThieuNhi.Domain.Entities.Authorization;
 using QuanLyThieuNhi.Installers;
-using Microsoft.AspNetCore.Identity;
-using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Middleware;
 using QuanLyThieuNhi.Persistence;
 using QuanLyThieuNhi.Persistence.Identity;
 using QuanLyThieuNhi.Persistence.Seed;
@@ -34,8 +34,11 @@ builder.Services.AddControllers()
     });
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 var app = builder.Build();
+app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

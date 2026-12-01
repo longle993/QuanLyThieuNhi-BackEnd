@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Domain.Entities.Authorization;
 
 namespace QuanLyThieuNhi.Persistence.Seed;
 
@@ -36,6 +37,7 @@ public static class AuthorizationSeeder
             (FunctionIds.GiaoLyVien, ActionIds.View),
             (FunctionIds.GiaoLyVien, ActionIds.Create),
             (FunctionIds.GiaoLyVien, ActionIds.Update),
+            (FunctionIds.GiaoLyVien, ActionIds.Delete),
             (FunctionIds.Lop, ActionIds.View),
             (FunctionIds.Lop, ActionIds.Create)
         };

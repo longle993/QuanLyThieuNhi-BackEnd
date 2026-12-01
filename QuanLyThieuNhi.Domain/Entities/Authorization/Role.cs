@@ -1,7 +1,7 @@
 
 using Microsoft.AspNetCore.Identity;
 
-namespace QuanLyThieuNhi.Domain.Constants.Authorization
+namespace QuanLyThieuNhi.Domain.Entities.Authorization
 {
     public class Role : IdentityRole<Guid>
     {

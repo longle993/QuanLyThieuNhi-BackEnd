@@ -1,5 +1,6 @@
 using MediatR;
 using QuanLyThieuNhi.Application.Interfaces;
+using QuanLyThieuNhi.Application.Exceptions;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
 using QuanLyThieuNhi.Domain.Enums;
 using QuanLyThieuNhi.Domain.Exceptions;
@@ -12,19 +13,25 @@ namespace QuanLyThieuNhi.Application.Commands.GiaoLyVienCommand.UpdateGiaoLyVien
     public record UpdateGiaoLyVienCommand(Guid Id, string TenThanh, string HoTenDem, string Ten, DateOnly NgaySinh, Gender GioiTinh) : IRequest;
     internal class UpdateGiaoLyVienCommandHandler(IGiaoLyVienService service, IUnitOfWork unitOfWork) : IRequestHandler<UpdateGiaoLyVienCommand>
     {
-        public async Task Handle(UpdateGiaoLyVienCommand request, CancellationToken cancellationToken)
-        {
-            var giaoLyVien = await service.GetByIdAsync(request.Id, cancellationToken) ?? throw new NotFoundException(nameof(GiaoLyVien), request.Id);
+        public Task Handle(UpdateGiaoLyVienCommand request, CancellationToken cancellationToken) =>
+            unitOfWork.SaveSerializableAsync(async ct =>
+            {
+                var giaoLyVien = await service.GetByIdAsync(request.Id, ct)
+                    ?? throw new NotFoundException(nameof(GiaoLyVien), request.Id);
 
-            giaoLyVien.TenThanh = request.TenThanh;
-            giaoLyVien.HoTenDem = request.HoTenDem;
-            giaoLyVien.Ten = request.Ten;
-            giaoLyVien.GioiTinh = request.GioiTinh;
-            giaoLyVien.NgaySinh = request.NgaySinh;
-            giaoLyVien.UpdatedAt = DateTime.UtcNow;
+                if ((giaoLyVien.TenThanh != request.TenThanh || giaoLyVien.HoTenDem != request.HoTenDem || giaoLyVien.Ten != request.Ten)
+                    && await service.AnyAsync(x => x.Id != request.Id && x.TenThanh == request.TenThanh
+                        && x.HoTenDem == request.HoTenDem && x.Ten == request.Ten, ct))
+                {
+                    throw new AlreadyExistsException($"Giáo lý viên {request.TenThanh} {request.HoTenDem} {request.Ten} đã tồn tại.");
+                }
 
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        }
+                giaoLyVien.TenThanh = request.TenThanh;
+                giaoLyVien.HoTenDem = request.HoTenDem;
+                giaoLyVien.Ten = request.Ten;
+                giaoLyVien.GioiTinh = request.GioiTinh;
+                giaoLyVien.NgaySinh = request.NgaySinh;
+                giaoLyVien.UpdatedAt = DateTime.UtcNow;
+            }, cancellationToken);
     }
 }

@@ -19,14 +19,16 @@ namespace QuanLyThieuNhi.Persistence.Repositories
             return context.GiaoLyViens.AnyAsync(predicate, ct);
         }
 
-        public async Task DeleteAsync(Guid id, CancellationToken ct)
-        {
-            await context.GiaoLyViens.Where(x => x.Id == id).ExecuteDeleteAsync();
-        }
+        public Task<bool> HasLinkedAccountAsync(Guid id, CancellationToken ct) =>
+            context.Users.AnyAsync(x => x.GiaoLyVienId == id, ct);
+
+        public void Remove(GiaoLyVien giaoLyVien) => context.GiaoLyViens.Remove(giaoLyVien);
 
         public async Task<List<GiaoLyVien>> GetAllAsync(Expression<Func<GiaoLyVien, bool>> predicate, CancellationToken ct)
         {
-            return await context.GiaoLyViens.Where(predicate).ToListAsync(ct);
+            return await context.GiaoLyViens.AsNoTracking().Where(predicate)
+                .OrderBy(x => x.Ten).ThenBy(x => x.HoTenDem).ThenBy(x => x.Id)
+                .ToListAsync(ct);
         }
 
         public async Task<GiaoLyVien?> GetByIdAsync(Guid id, CancellationToken ct)  
@@ -39,20 +41,6 @@ namespace QuanLyThieuNhi.Persistence.Repositories
             return await context.GiaoLyViens.Where(predicate).FirstOrDefaultAsync(ct);
         }
 
-        public async Task UpdateAsync(GiaoLyVien giaoLyVien, CancellationToken ct)
-        {
-            var giaoLyVienUpdate = await GetByIdAsync(giaoLyVien.Id, ct) ?? throw new NotFoundException(nameof(GiaoLyVien), giaoLyVien.Id);
 
-            giaoLyVienUpdate.TenThanh = giaoLyVien.TenThanh;
-            giaoLyVien.HoTenDem = giaoLyVien.HoTenDem;
-            giaoLyVien.Ten = giaoLyVien.Ten;
-            giaoLyVien.GioiTinh = giaoLyVien.GioiTinh;
-            giaoLyVien.NgaySinh = giaoLyVien.NgaySinh;
-            giaoLyVien.SoDienThoai = giaoLyVien.SoDienThoai;
-            giaoLyVien.Email = giaoLyVien.Email;
-            giaoLyVien.Status = giaoLyVien.Status;
-            giaoLyVien.UpdatedAt = DateTime.UtcNow;
-
-        }
     }
 }

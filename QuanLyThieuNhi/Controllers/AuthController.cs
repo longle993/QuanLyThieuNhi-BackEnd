@@ -8,9 +8,7 @@ using QuanLyThieuNhi.Persistence.Identity;
 
 namespace QuanLyThieuNhi.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class AuthController(SignInManager<ApplicationUser> signInManager) : ControllerBase
+    public class AuthController(SignInManager<ApplicationUser> signInManager) : BaseController
     {
         [AllowAnonymous]
         [HttpPost("login")]

@@ -8,5 +8,6 @@ namespace QuanLyThieuNhi.Application.Interfaces
     public interface IUnitOfWork
     {
         Task<int> SaveChangesAsync(CancellationToken cancellationToken);
+        Task SaveSerializableAsync(Func<CancellationToken, Task> stageChanges, CancellationToken cancellationToken);
     }
 }

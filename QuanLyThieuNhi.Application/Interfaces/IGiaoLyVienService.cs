@@ -14,7 +14,8 @@ namespace QuanLyThieuNhi.Application.Interfaces
 
         Task<bool> AnyAsync(Expression<Func<GiaoLyVien, bool>> predicate, CancellationToken ct);
         void Add(GiaoLyVien giaoLyVien);
-        Task DeleteAsync(Guid id, CancellationToken ct);
+        Task<bool> HasLinkedAccountAsync(Guid id, CancellationToken ct);
+        void Remove(GiaoLyVien giaoLyVien);
         
     }
 }

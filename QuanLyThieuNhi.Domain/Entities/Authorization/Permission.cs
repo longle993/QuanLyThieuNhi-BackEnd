@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace QuanLyThieuNhi.Domain.Constants.Authorization
+namespace QuanLyThieuNhi.Domain.Entities.Authorization
 {
     public class Permission
     {

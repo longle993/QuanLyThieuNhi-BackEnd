@@ -1,5 +1,4 @@
 ﻿using FluentValidation;
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -10,26 +9,19 @@ using QuanLyThieuNhi.Application.Models;
 using QuanLyThieuNhi.Application.Models.Dtos;
 using QuanLyThieuNhi.Application.Queries.Account;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Models.Requests;
 
 namespace QuanLyThieuNhi.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
     [Authorize(Roles=AppRoles.Admin)]
-    public class AccountController : ControllerBase
+    public class AccountController : BaseController
     {
-        private readonly ISender _sender;
-        public AccountController(ISender sender)
-        {
-            _sender = sender;
-        }
-
         [HttpGet("{id:guid}")]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status200OK)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<ApiResult<object>>> GetById(Guid id, CancellationToken ct)
         {
-            var account = await _sender.Send(new GetAccountByIdQuery(id), ct);
+            var account = await SendAsync(new GetAccountByIdQuery(id), ct);
 
             if (account is null)
             {
@@ -51,7 +43,7 @@ namespace QuanLyThieuNhi.Controllers
             var command = new CreateAccountCommand(request.UserName, request.Password, request.ConfirmPassword, request.Email, request.PhoneNumber);
             try
             {
-                var id = await _sender.Send(command, ct);
+                var id = await SendAsync(command, ct);
                 return CreatedAtAction(nameof(GetById), new { id }, ApiResult<object>.Success(new { id }));
             }
             catch (ValidationException exception)

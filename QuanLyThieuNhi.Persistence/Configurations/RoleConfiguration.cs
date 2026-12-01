@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using QuanLyThieuNhi.Domain.Constants.Authorization;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using QuanLyThieuNhi.Domain.Entities.Authorization;
 
 namespace QuanLyThieuNhi.Persistence.Configurations
 {
