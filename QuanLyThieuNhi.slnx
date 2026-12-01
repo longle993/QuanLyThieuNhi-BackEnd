@@ -3,5 +3,6 @@
   <Project Path="QuanLyThieuNhi.Domain/QuanLyThieuNhi.Domain.csproj" />
   <Project Path="QuanLyThieuNhi.Infrastructure/QuanLyThieuNhi.Infrastructure.csproj" />
   <Project Path="QuanLyThieuNhi.Persistence/QuanLyThieuNhi.Persistence.csproj" />
+  <Project Path="QuanLyThieuNhi.Tests/QuanLyThieuNhi.Tests.csproj" />
   <Project Path="QuanLyThieuNhi/QuanLyThieuNhi.csproj" />
 </Solution>

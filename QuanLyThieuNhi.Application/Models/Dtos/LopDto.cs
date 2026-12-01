@@ -7,7 +7,7 @@ using QuanLyThieuNhi.Application.Extensions;
 
 namespace QuanLyThieuNhi.Application.Models.Dtos
 {
-    public record LopDto(Guid Id, string TenLop, PhanNganh PhanNganh)
+    public record LopDto(Guid Id, string TenLop, PhanNganh PhanNganh, Guid NamHocId)
     {
         public string TenPhanNganh => PhanNganh.ToDisplayName();
     }

@@ -18,12 +18,21 @@ namespace QuanLyThieuNhi.Persistence
     public class AppDbContext : IdentityDbContext<ApplicationUser, Role, Guid>, IUnitOfWork
     {
         internal const string GiaoLyVienAccountConstraint = "FK_AspNetUsers_GiaoLyViens_GiaoLyVienId";
+        private const string LopNamHocConstraint = "FK_Lops_NamHocs_NamHocId";
+        private const string GhiDanhLopConstraint = "FK_GhiDanhs_Lops_LopId_NamHocId";
+        private const string GhiDanhThieuNhiConstraint = "FK_GhiDanhs_ThieuNhis_ThieuNhiId";
+        private const string GhiDanhNamHocConstraint = "FK_GhiDanhs_NamHocs_NamHocId";
+        private const string LopNameIndex = "IX_Lops_NamHocId_PhanNganh_TenLop";
+        private const string GhiDanhChildYearIndex = "IX_GhiDanhs_ThieuNhiId_NamHocId";
 
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }
         public DbSet<GiaoLyVien> GiaoLyViens => Set<GiaoLyVien>();
         public DbSet<Lop> Lops => Set<Lop>();
+        public DbSet<ThieuNhi> ThieuNhis => Set<ThieuNhi>();
+        public DbSet<NamHoc> NamHocs => Set<NamHoc>();
+        public DbSet<GhiDanh> GhiDanhs => Set<GhiDanh>();
 
 
         public DbSet<Function> Functions => Set<Function>();
@@ -60,7 +69,7 @@ namespace QuanLyThieuNhi.Persistence
                 return await SaveChangesAsync(cancellationToken);
             }
             catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(
-                entry => entry.Entity is GiaoLyVien))
+                entry => entry.Entity is GiaoLyVien or Lop or ThieuNhi or NamHoc or GhiDanh))
             {
                 throw new ResourceConflictException("Bản ghi vừa thay đổi. Hãy tải lại dữ liệu.", ex);
             }
@@ -68,12 +77,46 @@ namespace QuanLyThieuNhi.Persistence
             {
                 throw new ResourceConflictException("Giáo lý viên đã gắn với tài khoản.", ex);
             }
+            catch (DbUpdateException ex) when (IsForeignKeyConflict(ex, GhiDanhLopConstraint))
+            {
+                var message = ex.Entries.Any(entry => entry.Entity is Lop && entry.State == EntityState.Deleted)
+                    ? "Lớp vẫn còn bản ghi ghi danh."
+                    : "Lớp vừa thay đổi. Hãy tải lại dữ liệu.";
+                throw new ResourceConflictException(message, ex);
+            }
+            catch (DbUpdateException ex) when (IsForeignKeyConflict(ex, GhiDanhThieuNhiConstraint))
+            {
+                var message = ex.Entries.Any(entry => entry.Entity is ThieuNhi && entry.State == EntityState.Deleted)
+                    ? "Thiếu nhi vẫn còn bản ghi ghi danh."
+                    : "Thiếu nhi vừa thay đổi. Hãy tải lại dữ liệu.";
+                throw new ResourceConflictException(message, ex);
+            }
+            catch (DbUpdateException ex) when (
+                IsForeignKeyConflict(ex, LopNamHocConstraint) || IsForeignKeyConflict(ex, GhiDanhNamHocConstraint))
+            {
+                var message = ex.Entries.Any(entry => entry.Entity is NamHoc && entry.State == EntityState.Deleted)
+                    ? "Năm học vẫn còn lớp hoặc bản ghi ghi danh."
+                    : "Năm học vừa thay đổi. Hãy tải lại dữ liệu.";
+                throw new ResourceConflictException(message, ex);
+            }
+            catch (DbUpdateException ex) when (IsUniqueConflict(ex, LopNameIndex))
+            {
+                throw new ResourceConflictException("Lớp đã tồn tại trong phân ngành và năm học này.", ex);
+            }
+            catch (DbUpdateException ex) when (IsUniqueConflict(ex, GhiDanhChildYearIndex))
+            {
+                throw new ResourceConflictException("Thiếu nhi đã ghi danh trong năm học này.", ex);
+            }
 
         }
 
         internal static bool IsForeignKeyConflict(DbUpdateException exception, string constraint) =>
             exception.InnerException is SqlException { Number: 547 } sqlException
             && sqlException.Message.Contains($"\"{constraint}\"", StringComparison.Ordinal);
+
+        private static bool IsUniqueConflict(DbUpdateException exception, string index) =>
+            exception.InnerException is SqlException { Number: 2601 or 2627 } sqlException
+            && sqlException.Message.Contains(index, StringComparison.Ordinal);
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -84,6 +127,10 @@ namespace QuanLyThieuNhi.Persistence
             modelBuilder.ApplyConfiguration(new SystemActionConfiguration());
             modelBuilder.ApplyConfiguration(new ActionInFunctionConfiguration());
             modelBuilder.ApplyConfiguration(new PermissionConfiguration());
+            modelBuilder.ApplyConfiguration(new ThieuNhiConfiguration());
+            modelBuilder.ApplyConfiguration(new NamHocConfiguration());
+            modelBuilder.ApplyConfiguration(new LopConfiguration());
+            modelBuilder.ApplyConfiguration(new GhiDanhConfiguration());
 
             modelBuilder.Entity<Function>().HasData(new Function
             {

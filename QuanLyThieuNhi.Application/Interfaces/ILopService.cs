@@ -11,5 +11,8 @@ namespace QuanLyThieuNhi.Application.Interfaces
         Task<Lop?> GetByIdAsync(Guid id, CancellationToken ct);
         Task<bool> AnyAsync(Expression<Func<Lop, bool>> predicate, CancellationToken ct);
         void Add(Lop lop);
+        Task<List<Lop>> GetAllAsync(Guid? namHocId, CancellationToken ct);
+        Task<bool> HasGhiDanhAsync(Guid id, CancellationToken ct);
+        void Remove(Lop lop);
     }
 }

@@ -29,6 +29,9 @@ namespace QuanLyThieuNhi.Persistence
             services.AddScoped<IPermissionService, PermissionService>();
             services.AddScoped<ILopService, LopService>();
             services.AddScoped<IGiaoLyVienService, GiaoLyVienService>();
+            services.AddScoped<IThieuNhiService, ThieuNhiService>();
+            services.AddScoped<INamHocService, NamHocService>();
+            services.AddScoped<IGhiDanhService, GhiDanhService>();
 
 
             return services;

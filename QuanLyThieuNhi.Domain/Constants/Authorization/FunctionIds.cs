@@ -9,5 +9,7 @@ namespace QuanLyThieuNhi.Domain.Constants.Authorization
         public const string GiaoLyVien = "GIAO_LY_VIEN";
         public const string Lop = "LOP";
         public const string ThieuNhi = "THIEUNHI";
+        public const string NamHoc = "NAM_HOC";
+        public const string GhiDanh = "GHI_DANH";
     }
 }

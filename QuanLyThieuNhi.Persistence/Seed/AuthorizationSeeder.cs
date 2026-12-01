@@ -30,7 +30,9 @@ public static class AuthorizationSeeder
         {
             (FunctionIds.GiaoLyVien, "Giáo lý viên"),
             (FunctionIds.Lop, "Lớp"),
-            (FunctionIds.ThieuNhi, "Thiếu nhi")
+            (FunctionIds.ThieuNhi, "Thiếu nhi"),
+            (FunctionIds.NamHoc, "Năm học"),
+            (FunctionIds.GhiDanh, "Ghi danh")
         };
         var links = new (string FunctionId, string ActionId)[]
         {
@@ -39,7 +41,21 @@ public static class AuthorizationSeeder
             (FunctionIds.GiaoLyVien, ActionIds.Update),
             (FunctionIds.GiaoLyVien, ActionIds.Delete),
             (FunctionIds.Lop, ActionIds.View),
-            (FunctionIds.Lop, ActionIds.Create)
+            (FunctionIds.Lop, ActionIds.Create),
+            (FunctionIds.Lop, ActionIds.Update),
+            (FunctionIds.Lop, ActionIds.Delete),
+            (FunctionIds.ThieuNhi, ActionIds.View),
+            (FunctionIds.ThieuNhi, ActionIds.Create),
+            (FunctionIds.ThieuNhi, ActionIds.Update),
+            (FunctionIds.ThieuNhi, ActionIds.Delete),
+            (FunctionIds.NamHoc, ActionIds.View),
+            (FunctionIds.NamHoc, ActionIds.Create),
+            (FunctionIds.NamHoc, ActionIds.Update),
+            (FunctionIds.NamHoc, ActionIds.Delete),
+            (FunctionIds.GhiDanh, ActionIds.View),
+            (FunctionIds.GhiDanh, ActionIds.Create),
+            (FunctionIds.GhiDanh, ActionIds.Update),
+            (FunctionIds.GhiDanh, ActionIds.Delete)
         };
 
         var actionIds = await context.Actions.Select(action => action.Id).ToHashSetAsync(ct);

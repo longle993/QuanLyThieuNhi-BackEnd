@@ -24,5 +24,16 @@ namespace QuanLyThieuNhi.Persistence.Services
         {
             return await context.Lops.FindAsync(new object[] { id }, ct);
         }
+
+        public Task<List<Lop>> GetAllAsync(Guid? namHocId, CancellationToken ct) =>
+            context.Lops.AsNoTracking()
+                .Where(x => !namHocId.HasValue || x.NamHocId == namHocId.Value)
+                .OrderBy(x => x.PhanNganh).ThenBy(x => x.TenLop).ThenBy(x => x.Id)
+                .ToListAsync(ct);
+
+        public Task<bool> HasGhiDanhAsync(Guid id, CancellationToken ct) =>
+            context.GhiDanhs.AnyAsync(x => x.LopId == id, ct);
+
+        public void Remove(Lop lop) => context.Lops.Remove(lop);
     }
 }

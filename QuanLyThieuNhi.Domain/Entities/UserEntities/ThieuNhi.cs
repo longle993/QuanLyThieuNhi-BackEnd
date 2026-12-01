@@ -7,7 +7,7 @@ namespace QuanLyThieuNhi.Domain.Entities.UserEntities
 {
     public class ThieuNhi : BaseUserEntity
     {
-        public Lop Lop { get; set; } = new Lop();
+        public ICollection<GhiDanh> GhiDanhs { get; } = new List<GhiDanh>();
         public string SoDienThoaiPhuHuynh { get; set; } = string.Empty;
     }
 }

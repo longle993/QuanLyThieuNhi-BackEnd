@@ -18,7 +18,11 @@ namespace QuanLyThieuNhi.Persistence.Configurations
             builder.Property(x => x.Status).IsRequired();
             builder.Property(x => x.CreatedAt).IsRequired();
             builder.Property(x => x.UpdatedAt).IsRequired();
-
+            builder.HasIndex(x => new { x.NamHocId, x.PhanNganh, x.TenLop }).IsUnique();
+            builder.HasOne(x => x.NamHoc)
+                .WithMany()
+                .HasForeignKey(x => x.NamHocId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }
