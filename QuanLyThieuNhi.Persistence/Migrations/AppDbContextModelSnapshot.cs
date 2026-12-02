@@ -522,6 +522,34 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.ToTable("ThieuNhis");
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Persistence.ExcelImportReceipt", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Resource")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("Report")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("UserId", "Resource", "Key");
+
+                    b.ToTable("ExcelImportReceipts");
+                });
+
             modelBuilder.Entity("QuanLyThieuNhi.Persistence.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")

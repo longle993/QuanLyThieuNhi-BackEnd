@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using QuanLyThieuNhi.Application.Excel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,7 @@ namespace QuanLyThieuNhi.Persistence
             configuration.GetSection("SQLConfiguration").Bind(dbConfig);
 
             services.AddDbContext<AppDbContext>(options => options.UseSqlServer(dbConfig.ConnectionString));
+            services.AddScoped<IExcelStore, ExcelStore>();
             services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<AppDbContext>());
             services.AddIdentity<ApplicationUser, Role>()
                 .AddEntityFrameworkStores<AppDbContext>()

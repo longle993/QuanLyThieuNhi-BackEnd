@@ -39,6 +39,8 @@ namespace QuanLyThieuNhi.Persistence
         public DbSet<PersonQrCode> PersonQrCodes => Set<PersonQrCode>();
 
 
+        public DbSet<ExcelImportReceipt> ExcelImportReceipts => Set<ExcelImportReceipt>();
+
         public DbSet<Function> Functions => Set<Function>();
         public DbSet<SystemAction> Actions => Set<SystemAction>();
         public DbSet<ActionInFunction> ActionInFunctions => Set<ActionInFunction>();
@@ -129,6 +131,12 @@ namespace QuanLyThieuNhi.Persistence
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<ExcelImportReceipt>(receipt =>
+            {
+                receipt.HasKey(x => new { x.UserId, x.Resource, x.Key });
+                receipt.Property(x => x.Key).HasMaxLength(64).IsUnicode(false);
+                receipt.Property(x => x.Fingerprint).HasMaxLength(120).IsUnicode(false);
+            });
 
             modelBuilder.ApplyConfiguration(new RoleConfiguration());
             modelBuilder.ApplyConfiguration(new FunctionConfiguration());

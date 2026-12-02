@@ -9,7 +9,7 @@ using QuanLyThieuNhi.Domain.Enums;
 
 namespace QuanLyThieuNhi.Controllers;
 
-public sealed class ThieuNhiController : BaseController
+public sealed partial class ThieuNhiController : BaseController
 {
     [HttpGet]
     [Permission(FunctionIds.ThieuNhi, ActionIds.View, allowActiveAdmin: true)]
