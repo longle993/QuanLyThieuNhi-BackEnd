@@ -13,7 +13,7 @@ using QuanLyThieuNhi.Models.Requests;
 
 namespace QuanLyThieuNhi.Controllers
 {
-    public class LopController : BaseController
+    public partial class LopController : BaseController
     {
         [HttpGet]
         [ProducesResponseType<ApiResult<IReadOnlyList<LopDto>>>(StatusCodes.Status200OK)]

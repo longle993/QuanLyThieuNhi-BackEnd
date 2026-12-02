@@ -11,7 +11,7 @@ using QuanLyThieuNhi.Models;
 namespace QuanLyThieuNhi.Controllers
 {
     [Authorize]
-    public class GiaoLyVienController : BaseController
+    public partial class GiaoLyVienController : BaseController
     {
         [HttpGet]
         [Permission(FunctionIds.GiaoLyVien, ActionIds.View, allowActiveAdmin: true)]

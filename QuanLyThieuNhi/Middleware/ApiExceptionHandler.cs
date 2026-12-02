@@ -32,7 +32,9 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                 StatusCodes.Status400BadRequest,
                 validation.Errors.Select(error => new ApiResultError(
                     ApiResultErrorCodes.ModelValidation,
-                    error.ErrorMessage)).ToArray()),
+                    error.ErrorMessage))
+                    .DefaultIfEmpty(new ApiResultError(ApiResultErrorCodes.ModelValidation, validation.Message))
+                    .ToArray()),
 
             AccountCreationException account => (
                 account.Errors.Any(error =>

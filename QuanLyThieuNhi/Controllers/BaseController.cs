@@ -7,7 +7,7 @@ namespace QuanLyThieuNhi.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    public abstract class BaseController : ControllerBase
+    public abstract partial class BaseController : ControllerBase
     {
         private ISender Sender => HttpContext.RequestServices.GetRequiredService<ISender>();
 
