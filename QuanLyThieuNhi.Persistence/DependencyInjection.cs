@@ -32,6 +32,7 @@ namespace QuanLyThieuNhi.Persistence
             services.AddScoped<IThieuNhiService, ThieuNhiService>();
             services.AddScoped<INamHocService, NamHocService>();
             services.AddScoped<IGhiDanhService, GhiDanhService>();
+            services.AddScoped<ILichDiemDanhService, LichDiemDanhService>();
             services.AddScoped<IPersonQrCodeService, PersonQrCodeService>();
 
 

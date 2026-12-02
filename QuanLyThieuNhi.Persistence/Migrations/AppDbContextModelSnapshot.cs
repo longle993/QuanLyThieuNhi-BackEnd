@@ -358,6 +358,45 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.ToTable("GiaoLyViens");
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.UserEntities.LichDiemDanh", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<TimeOnly>("GioDen")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly>("GioTu")
+                        .HasColumnType("time");
+
+                    b.Property<bool>("IsGiaoLyVien")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsThieuNhi")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly>("Ngay")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Ngay", "GioTu");
+
+                    b.ToTable("LichDiemDanhs", t =>
+                        {
+                            t.HasCheckConstraint("CK_LichDiemDanhs_DoiTuong", "[IsGiaoLyVien] = 1 OR [IsThieuNhi] = 1");
+
+                            t.HasCheckConstraint("CK_LichDiemDanhs_Gio", "[GioTu] < [GioDen]");
+                        });
+                });
+
             modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.UserEntities.Lop", b =>
                 {
                     b.Property<Guid>("Id")

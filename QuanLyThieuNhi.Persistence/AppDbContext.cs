@@ -36,6 +36,7 @@ namespace QuanLyThieuNhi.Persistence
         public DbSet<ThieuNhi> ThieuNhis => Set<ThieuNhi>();
         public DbSet<NamHoc> NamHocs => Set<NamHoc>();
         public DbSet<GhiDanh> GhiDanhs => Set<GhiDanh>();
+        public DbSet<LichDiemDanh> LichDiemDanhs => Set<LichDiemDanh>();
         public DbSet<PersonQrCode> PersonQrCodes => Set<PersonQrCode>();
 
 
@@ -73,7 +74,7 @@ namespace QuanLyThieuNhi.Persistence
                 return await SaveChangesAsync(cancellationToken);
             }
             catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(
-                entry => entry.Entity is GiaoLyVien or Lop or ThieuNhi or NamHoc or GhiDanh or PersonQrCode))
+                entry => entry.Entity is GiaoLyVien or Lop or ThieuNhi or NamHoc or GhiDanh or PersonQrCode or LichDiemDanh))
             {
                 throw new ResourceConflictException("Bản ghi vừa thay đổi. Hãy tải lại dữ liệu.", ex);
             }
@@ -139,6 +140,7 @@ namespace QuanLyThieuNhi.Persistence
             modelBuilder.ApplyConfiguration(new NamHocConfiguration());
             modelBuilder.ApplyConfiguration(new LopConfiguration());
             modelBuilder.ApplyConfiguration(new GhiDanhConfiguration());
+            modelBuilder.ApplyConfiguration(new LichDiemDanhConfiguration());
             modelBuilder.ApplyConfiguration(new PersonQrCodeConfiguration());
 
             modelBuilder.Entity<Function>().HasData(new Function

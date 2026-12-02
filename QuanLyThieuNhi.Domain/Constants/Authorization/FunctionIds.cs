@@ -11,5 +11,6 @@ namespace QuanLyThieuNhi.Domain.Constants.Authorization
         public const string ThieuNhi = "THIEUNHI";
         public const string NamHoc = "NAM_HOC";
         public const string GhiDanh = "GHI_DANH";
+        public const string LichDiemDanh = "LICH_DIEM_DANH";
     }
 }

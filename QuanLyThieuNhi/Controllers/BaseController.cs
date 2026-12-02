@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using QuanLyThieuNhi.Application.Models;
 using QuanLyThieuNhi.Models.Interfaces;
@@ -19,6 +19,21 @@ namespace QuanLyThieuNhi.Controllers
         protected Task SendAsync(IRequest request, CancellationToken cancellationToken)
         {
             return Sender.Send(request, cancellationToken);
+        }
+
+        protected Task<IActionResult> Handler(IApiRequest request) => Handler(request, HttpContext.RequestAborted);
+
+        protected Task<ActionResult<ApiResult<TData>>> Handler<TData>(IApiRequest<TData> request) =>
+            Handler(request, HttpContext.RequestAborted);
+
+        protected Task<ActionResult<ApiResult<object>>> Handler(IApiRequest<Guid> request, string getByIdAction) =>
+            Handler(request, HttpContext.RequestAborted, getByIdAction);
+
+        protected async Task<ActionResult<ApiResult<TData>>> Handler<TData>(
+            IApiRequest<TData> request, Func<TData, ActionResult<ApiResult<TData>>> mapResult)
+        {
+            var data = await SendAsync(request.ToRequest(), HttpContext.RequestAborted);
+            return mapResult(data);
         }
 
         protected async Task<IActionResult> Handler(IApiRequest request, CancellationToken ct)

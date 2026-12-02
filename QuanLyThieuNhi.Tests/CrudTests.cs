@@ -35,7 +35,7 @@ using Xunit;
 
 namespace QuanLyThieuNhi.Tests;
 
-public sealed class CrudTests : IAsyncLifetime
+public sealed partial class CrudTests : IAsyncLifetime
 {
     private static readonly DateTime Created = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime LastUpdated = Created.AddDays(1);
@@ -56,6 +56,7 @@ public sealed class CrudTests : IAsyncLifetime
         services.AddScoped<IThieuNhiService, ThieuNhiService>();
         services.AddScoped<INamHocService, NamHocService>();
         services.AddScoped<IGhiDanhService, GhiDanhService>();
+        services.AddScoped<ILichDiemDanhService, LichDiemDanhService>();
         services.AddScoped<IPersonQrCodeService, PersonQrCodeService>();
         _services = services.BuildServiceProvider();
         await using var scope = _services.CreateAsyncScope();
