@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Domain.Entities.Authorization;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
 using QuanLyThieuNhi.Domain.Enums;
 using QuanLyThieuNhi.Persistence;
+using QuanLyThieuNhi.Persistence.Identity;
 using Xunit;
 
 namespace QuanLyThieuNhi.Tests;
@@ -260,6 +264,108 @@ public sealed class CheckInOpsWebTests
         Assert.Equal(opens.AddMinutes(8), restored.GetProperty("after").GetProperty("checkedOutAtUtc").GetDateTimeOffset());
     }
 
+    [LocalDbExcelFact]
+    public async Task ScopedOperatorCannotTransferOutsideAssignedClasses()
+    {
+        var opens = Monday.ToDateTime(new(1, 0), DateTimeKind.Utc);
+        var clock = new WebClock(opens.AddMinutes(5));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var people = await SeedPeopleAsync(fixture);
+        var client = fixture.Client;
+        var adminCsrf = await LoginAsync(client);
+        using var assigned = await SendAsync(client, HttpMethod.Post, "assignments", adminCsrf,
+            new { yearId = people.Scope.Year, classId = people.Scope.Class, catechistId = people.Teacher,
+                fromDate = Monday, untilDate = Monday.AddDays(3) });
+        await RequireStatus(assigned, HttpStatusCode.OK);
+
+        const string operatorEmail = "phase-two-scope@example.test";
+        await fixture.RunInScopeAsync(async services =>
+        {
+            var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+            var roles = services.GetRequiredService<RoleManager<Role>>();
+            var db = services.GetRequiredService<AppDbContext>();
+            var user = new ApplicationUser { UserName = "phase-two-operator", Email = operatorEmail, EmailConfirmed = true,
+                GiaoLyVienId = people.Teacher };
+            Assert.True((await users.CreateAsync(user, CheckInApiFixture.Password)).Succeeded);
+            Assert.True((await users.AddToRoleAsync(user, AppRoles.User)).Succeeded);
+            var role = await roles.FindByNameAsync(AppRoles.User);
+            Assert.NotNull(role);
+            db.Permissions.AddRange(
+                new Permission { RoleId = role.Id, FunctionId = "BUOI_DIEM_DANH", ActionId = "MANAGE_VIEW" },
+                new Permission { RoleId = role.Id, FunctionId = "GHI_DANH", ActionId = "TRANSFER" });
+            await db.SaveChangesAsync();
+        });
+
+        using var logout = await SendAsync(client, HttpMethod.Post, "auth/logout", adminCsrf);
+        await RequireStatus(logout, HttpStatusCode.OK);
+        var csrf = await LoginAsync(client, operatorEmail);
+        using var transfer = await SendAsync(client, HttpMethod.Post, "transfers", csrf,
+            new { yearId = people.Scope.Year, studentId = people.Student, sourceClassId = people.Scope.Class,
+                targetClassId = people.NextClass, effectiveDate = Monday.AddDays(1) });
+        Assert.Equal(HttpStatusCode.Forbidden, transfer.StatusCode);
+        await fixture.RunInScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            var enrollment = await db.GhiDanhs.AsNoTracking().SingleAsync(row => row.ThieuNhiId == people.Student);
+            Assert.Equal(people.Scope.Class, enrollment.LopId);
+        });
+    }
+
+    [LocalDbExcelFact]
+    public async Task FailedCorrectionAuditRollsBackRecordAndVersion_ThenSameVersionCanRetry()
+    {
+        var opens = Monday.ToDateTime(new(1, 0), DateTimeKind.Utc);
+        var clock = new WebClock(opens.AddHours(-1));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var people = await SeedPeopleAsync(fixture);
+        var client = fixture.Client;
+        var csrf = await LoginAsync(client);
+        var session = await CreateManualSessionAsync(client, people.Scope, Monday, opens);
+        clock.Now = opens.AddMinutes(10);
+        var route = $"sessions/{session}/corrections/Student/{people.Student}";
+        using var first = await SendAsync(client, HttpMethod.Put, route, csrf, new
+        {
+            present = true,
+            checkedInAtUtc = opens.AddMinutes(1),
+            reason = "Điểm danh bằng sổ giấy"
+        });
+        await RequireStatus(first, HttpStatusCode.OK);
+        using var created = await CheckInApiFixture.ReadJson(first);
+        var recordId = created.RootElement.GetProperty("id").GetGuid();
+        var version = created.RootElement.GetProperty("version").GetGuid();
+        await fixture.RunInScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER ForceOpsAuditFailure ON AttendanceCorrectionAudits AFTER INSERT AS
+                BEGIN
+                    THROW 51002, 'Forced correction audit failure', 1;
+                END
+                """);
+        });
+
+        var edit = new { present = false, expectedVersion = version, reason = "Cập nhật lại" };
+        using var failed = await SendAsync(client, HttpMethod.Put, route, csrf, edit);
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        using var roster = await RosterAsync(client, session);
+        var record = Assert.Single(roster.RootElement.GetProperty("students").EnumerateArray()).GetProperty("record");
+        Assert.Equal(recordId, record.GetProperty("id").GetGuid());
+        Assert.Equal(version, record.GetProperty("version").GetGuid());
+        Assert.True(record.GetProperty("present").GetBoolean());
+        await fixture.RunInScopeAsync(async services =>
+            await services.GetRequiredService<AppDbContext>().Database.ExecuteSqlRawAsync("DROP TRIGGER ForceOpsAuditFailure"));
+
+        using var retried = await SendAsync(client, HttpMethod.Put, route, csrf, edit);
+        await RequireStatus(retried, HttpStatusCode.OK);
+        using var result = await CheckInApiFixture.ReadJson(retried);
+        Assert.False(result.RootElement.GetProperty("present").GetBoolean());
+        Assert.NotEqual(version, result.RootElement.GetProperty("version").GetGuid());
+        using var audit = await client.GetAsync($"{Api}/sessions/{session}/corrections");
+        await RequireStatus(audit, HttpStatusCode.OK);
+        using var history = await CheckInApiFixture.ReadJson(audit);
+        Assert.Equal(2, history.RootElement.GetProperty("items").EnumerateArray().Count());
+    }
+
     private const string TestStudentQr = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 
     private static async Task<PeopleCatalog> SeedPeopleAsync(CheckInApiFixture fixture)
@@ -344,11 +450,11 @@ public sealed class CheckInOpsWebTests
                 row.GetProperty("status").GetString()!)).OrderBy(row => row.OpensAt).ToArray();
     }
 
-    private static async Task<string> LoginAsync(HttpClient client)
+    private static async Task<string> LoginAsync(HttpClient client, string email = CheckInApiFixture.Email)
     {
         var initial = await CsrfAsync(client);
         using var response = await SendAsync(client, HttpMethod.Post, "auth/login", initial,
-            new { email = CheckInApiFixture.Email, password = CheckInApiFixture.Password });
+            new { email, password = CheckInApiFixture.Password });
         await RequireStatus(response, HttpStatusCode.OK);
         return await CsrfAsync(client);
     }
