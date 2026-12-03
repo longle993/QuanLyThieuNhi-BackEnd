@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
 using QuanLyThieuNhi.Domain.Enums;
@@ -113,6 +114,196 @@ public sealed class CheckInOpsWebTests
         Assert.Equal(Monday.ToDateTime(new(0, 30), DateTimeKind.Utc), rescheduled.OpensAt);
         Assert.True(Assert.Single(updated, session => session.Id == secondSession.Id).Cancelled);
     }
+
+    [LocalDbExcelFact]
+    public async Task TransferRejectsMissingCsrf()
+    {
+        await using var fixture = await CheckInApiFixture.StartAsync();
+        await LegacyCookieAsync(fixture.Client);
+        using var response = await fixture.Client.PostAsJsonAsync($"{Api}/transfers",
+            new { yearId = Guid.NewGuid(), studentId = Guid.NewGuid(), sourceClassId = Guid.NewGuid(),
+                targetClassId = Guid.NewGuid(), effectiveDate = Monday });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [LocalDbExcelFact]
+    public async Task CorrectionRejectsMissingCsrf()
+    {
+        await using var fixture = await CheckInApiFixture.StartAsync();
+        await LegacyCookieAsync(fixture.Client);
+        using var response = await fixture.Client.PutAsJsonAsync($"{Api}/sessions/{Guid.NewGuid()}/corrections/Student/{Guid.NewGuid()}",
+            new { present = false, reason = "Thiếu token" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [LocalDbExcelFact]
+    public async Task TransferChangesNewRosterAtEffectiveDateAndPreservesOpenHistory()
+    {
+        var previousOpens = Monday.ToDateTime(new(1, 0), DateTimeKind.Utc);
+        var clock = new WebClock(previousOpens.AddHours(-1));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var people = await SeedPeopleAsync(fixture);
+        var client = fixture.Client;
+        var csrf = await LoginAsync(client);
+
+        using var assignment = await SendAsync(client, HttpMethod.Post, "assignments", csrf,
+            new { yearId = people.Scope.Year, classId = people.Scope.Class, catechistId = people.Teacher,
+                fromDate = Monday, untilDate = Monday.AddDays(1) });
+        await RequireStatus(assignment, HttpStatusCode.OK);
+        using var overlap = await SendAsync(client, HttpMethod.Post, "assignments", csrf,
+            new { yearId = people.Scope.Year, classId = people.Scope.Class, catechistId = people.Teacher,
+                fromDate = Monday, untilDate = Monday.AddDays(2) });
+        Assert.Equal(HttpStatusCode.Conflict, overlap.StatusCode);
+
+        var past = await CreateManualSessionAsync(client, people.Scope, Monday, previousOpens);
+        clock.Now = previousOpens.AddMinutes(1);
+        var effective = Monday.AddDays(1);
+        using var transferred = await SendAsync(client, HttpMethod.Post, "transfers", csrf,
+            new { yearId = people.Scope.Year, studentId = people.Student, sourceClassId = people.Scope.Class,
+                targetClassId = people.NextClass, effectiveDate = effective });
+        await RequireStatus(transferred, HttpStatusCode.OK);
+
+        var source = await CreateManualSessionAsync(client, people.Scope, effective, previousOpens.AddDays(1));
+        var destination = await CreateManualSessionAsync(client, people.Scope with { Class = people.NextClass },
+            effective, previousOpens.AddDays(1));
+        using var pastRoster = await RosterAsync(client, past);
+        Assert.Equal(people.Student, Assert.Single(pastRoster.RootElement.GetProperty("students").EnumerateArray())
+            .GetProperty("personId").GetGuid());
+        Assert.Equal(people.Teacher, Assert.Single(pastRoster.RootElement.GetProperty("catechists").EnumerateArray())
+            .GetProperty("personId").GetGuid());
+
+        using var newSource = await RosterAsync(client, source);
+        Assert.Empty(newSource.RootElement.GetProperty("students").EnumerateArray());
+        Assert.Empty(newSource.RootElement.GetProperty("catechists").EnumerateArray());
+        using var newDestination = await RosterAsync(client, destination);
+        Assert.Equal(people.Student, Assert.Single(newDestination.RootElement.GetProperty("students").EnumerateArray())
+            .GetProperty("personId").GetGuid());
+    }
+
+    [LocalDbExcelFact]
+    public async Task CorrectionRequiresReason_ChangesVersionAndAudits_AndDoesNotChangeScanReceipt()
+    {
+        var opens = Monday.ToDateTime(new(1, 0), DateTimeKind.Utc);
+        var clock = new WebClock(opens.AddHours(-1));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var people = await SeedPeopleAsync(fixture);
+        var client = fixture.Client;
+        var csrf = await LoginAsync(client);
+        var session = await CreateManualSessionAsync(client, people.Scope, Monday, opens);
+        using var androidLogin = await fixture.LoginAsync();
+        await RequireStatus(androidLogin, HttpStatusCode.OK);
+        using var auth = await CheckInApiFixture.ReadJson(androidLogin);
+        var bearer = auth.RootElement.GetProperty("accessToken").GetString()!;
+        clock.Now = opens.AddMinutes(10);
+        var studentScan = $"api/v1/attendance-sessions/{session}/students/check-ins";
+        var input = new { credential = TestStudentQr, clientRequestId = "phase-two-original-scan", method = "QR" };
+        using var scanned = await fixture.SendAuthenticatedAsync(HttpMethod.Post, studentScan, bearer, input);
+        await RequireStatus(scanned, HttpStatusCode.OK);
+        using var original = await CheckInApiFixture.ReadJson(scanned);
+        var version = original.RootElement.GetProperty("version").GetGuid();
+        Assert.True(original.RootElement.GetProperty("present").GetBoolean());
+
+        var correction = $"sessions/{session}/corrections/Student/{people.Student}";
+        using var noReason = await SendAsync(client, HttpMethod.Put, correction, csrf,
+            new { present = false, expectedVersion = version, reason = "  " });
+        Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
+        using var corrected = await SendAsync(client, HttpMethod.Put, correction, csrf,
+            new { present = false, expectedVersion = version, reason = "Đánh dấu nhầm" });
+        await RequireStatus(corrected, HttpStatusCode.OK);
+        using var current = await CheckInApiFixture.ReadJson(corrected);
+        Assert.False(current.RootElement.GetProperty("present").GetBoolean());
+        var revised = current.RootElement.GetProperty("version").GetGuid();
+        Assert.NotEqual(version, revised);
+        var recordId = current.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal(original.RootElement.GetProperty("attendanceRecordId").GetGuid(), recordId);
+
+        using var replay = await fixture.SendAuthenticatedAsync(HttpMethod.Post, studentScan, bearer, input);
+        await RequireStatus(replay, HttpStatusCode.OK);
+        using var receipt = await CheckInApiFixture.ReadJson(replay);
+        Assert.Equal(original.RootElement.GetRawText(), receipt.RootElement.GetRawText());
+        using var after = await fixture.SendAuthenticatedAsync(HttpMethod.Post, studentScan, bearer,
+            input with { clientRequestId = "phase-two-new-scan" });
+        await RequireStatus(after, HttpStatusCode.OK);
+        using var newScan = await CheckInApiFixture.ReadJson(after);
+        Assert.Equal("AlreadyCheckedIn", newScan.RootElement.GetProperty("resultCode").GetString());
+        Assert.False(newScan.RootElement.GetProperty("present").GetBoolean());
+        Assert.Equal(recordId, newScan.RootElement.GetProperty("attendanceRecordId").GetGuid());
+
+        using var stale = await SendAsync(client, HttpMethod.Put, correction, csrf,
+            new { present = false, expectedVersion = version, reason = "Dữ liệu cũ" });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        var sameVersion = new { present = true, expectedVersion = revised, checkedInAtUtc = opens.AddMinutes(1),
+            checkedOutAtUtc = opens.AddMinutes(8), reason = "Khôi phục theo sổ" };
+        var parallel = await Task.WhenAll(SendAsync(client, HttpMethod.Put, correction, csrf, sameVersion),
+            SendAsync(client, HttpMethod.Put, correction, csrf, sameVersion));
+        try
+        {
+            Assert.Single(parallel, response => response.StatusCode == HttpStatusCode.OK);
+            Assert.Single(parallel, response => response.StatusCode == HttpStatusCode.Conflict);
+        }
+        finally
+        {
+            foreach (var response in parallel) response.Dispose();
+        }
+
+        using var history = await client.GetAsync($"{Api}/sessions/{session}/corrections");
+        await RequireStatus(history, HttpStatusCode.OK);
+        using var trail = await CheckInApiFixture.ReadJson(history);
+        var audit = trail.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(2, audit.Length);
+        var removal = Assert.Single(audit, item => item.GetProperty("reason").GetString() == "Đánh dấu nhầm");
+        Assert.Equal(fixture.AdminId, removal.GetProperty("actorId").GetGuid());
+        Assert.Equal(clock.Now, removal.GetProperty("createdAtUtc").GetDateTimeOffset());
+        Assert.True(removal.GetProperty("before").GetProperty("present").GetBoolean());
+        Assert.False(removal.GetProperty("after").GetProperty("present").GetBoolean());
+        var restored = Assert.Single(audit, item => item.GetProperty("reason").GetString() == "Khôi phục theo sổ");
+        Assert.Equal(opens.AddMinutes(8), restored.GetProperty("after").GetProperty("checkedOutAtUtc").GetDateTimeOffset());
+    }
+
+    private const string TestStudentQr = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+
+    private static async Task<PeopleCatalog> SeedPeopleAsync(CheckInApiFixture fixture)
+    {
+        var scope = await SeedAsync(fixture);
+        var other = new Lop { NamHocId = scope.Year, TenLop = "Lớp nhận", PhanNganh = PhanNganh.AuNhi };
+        var person = new ThieuNhi { TenThanh = "Maria", HoTenDem = "Nguyễn", Ten = "An", NgaySinh = new(2016, 8, 4) };
+        var teacher = new GiaoLyVien { TenThanh = "Giuse", HoTenDem = "Trần", Ten = "Bảo", NgaySinh = new(1996, 12, 1) };
+        await fixture.RunInScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            var originalClass = await db.Lops.SingleAsync(lop => lop.Id == scope.Class);
+            db.AddRange(other, person, teacher, GhiDanh.Create(person.Id, originalClass, DateTime.UtcNow),
+                new PersonQrCode { Code = TestStudentQr, ThieuNhiId = person.Id });
+            await db.SaveChangesAsync();
+        });
+        return new(scope, other.Id, person.Id, teacher.Id);
+    }
+
+    private static async Task<Guid> CreateManualSessionAsync(HttpClient client, Catalog scope, DateOnly date, DateTimeOffset opens)
+    {
+        using var response = await client.PostAsJsonAsync("api/v1/admin/attendance-sessions",
+            new { yearId = scope.Year, classId = scope.Class, date, opensAtUtc = opens, closesAtUtc = opens.AddHours(1),
+                studentAttendanceEnabled = true, catechistAttendanceEnabled = true });
+        await RequireStatus(response, HttpStatusCode.Created);
+        using var body = await CheckInApiFixture.ReadJson(response);
+        return body.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private static async Task<JsonDocument> RosterAsync(HttpClient client, Guid id)
+    {
+        using var response = await client.GetAsync($"{Api}/sessions/{id}/roster");
+        await RequireStatus(response, HttpStatusCode.OK);
+        return await CheckInApiFixture.ReadJson(response);
+    }
+
+    private static async Task LegacyCookieAsync(HttpClient client)
+    {
+        using var response = await client.PostAsJsonAsync("api/Auth/login",
+            new { userName = CheckInApiFixture.UserName, password = CheckInApiFixture.Password });
+        await RequireStatus(response, HttpStatusCode.OK);
+    }
+
+    private sealed record PeopleCatalog(Catalog Scope, Guid NextClass, Guid Student, Guid Teacher);
 
     private static async Task<Guid> CreateScheduleAsync(HttpClient client, string csrf, Catalog scope, string opens, string closes)
     {
