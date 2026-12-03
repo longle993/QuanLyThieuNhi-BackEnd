@@ -452,6 +452,107 @@ public sealed class CheckInOpsWebTests
         Assert.Equal(2, history.RootElement.GetProperty("items").EnumerateArray().Count());
     }
 
+    [LocalDbExcelFact]
+    public async Task RegenerationRefreshesFutureRosterAfterTransferWithoutChangingOpenedRoster()
+    {
+        var opens = Monday.ToDateTime(new(1, 0), DateTimeKind.Utc);
+        var clock = new WebClock(opens.AddHours(-1));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var people = await SeedPeopleAsync(fixture);
+        var client = fixture.Client;
+        var csrf = await LoginAsync(client);
+        var effective = Monday.AddDays(1);
+        var destination = people.Scope with { Class = people.NextClass };
+        await CreateScheduleAsync(client, csrf, people.Scope, "08:00:00", "09:00:00");
+        foreach (var target in new[] { people.Scope, destination })
+        {
+            using var slot = await SendAsync(client, HttpMethod.Post, "schedules", csrf,
+                new { yearId = target.Year, classId = target.Class, dayOfWeek = (int)effective.DayOfWeek,
+                    fromDate = effective, untilDate = effective.AddDays(15), opensAt = "08:00:00", closesAt = "09:00:00",
+                    studentAttendanceEnabled = true, catechistAttendanceEnabled = true });
+            await RequireStatus(slot, HttpStatusCode.OK);
+            await GenerateAsync(client, csrf, target, effective, effective);
+        }
+        await GenerateAsync(client, csrf, people.Scope, Monday, Monday);
+        var old = Assert.Single(await SessionsAsync(client, people.Scope, Monday, Monday));
+        var futureSource = Assert.Single(await SessionsAsync(client, people.Scope, effective, effective));
+        var futureTarget = Assert.Single(await SessionsAsync(client, destination, effective, effective));
+
+        using var beforeSource = await RosterAsync(client, futureSource.Id);
+        Assert.Equal(people.Student, Assert.Single(beforeSource.RootElement.GetProperty("students").EnumerateArray())
+            .GetProperty("personId").GetGuid());
+        using var beforeTarget = await RosterAsync(client, futureTarget.Id);
+        Assert.Empty(beforeTarget.RootElement.GetProperty("students").EnumerateArray());
+        clock.Now = opens.AddMinutes(2);
+        using var transferred = await SendAsync(client, HttpMethod.Post, "transfers", csrf,
+            new { yearId = people.Scope.Year, studentId = people.Student,
+                sourceClassId = people.Scope.Class, targetClassId = people.NextClass, effectiveDate = effective });
+        await RequireStatus(transferred, HttpStatusCode.OK);
+
+        await GenerateAsync(client, csrf, people.Scope, Monday, effective);
+        await GenerateAsync(client, csrf, destination, effective, effective);
+        using var oldRoster = await RosterAsync(client, old.Id);
+        Assert.Equal(people.Student, Assert.Single(oldRoster.RootElement.GetProperty("students").EnumerateArray())
+            .GetProperty("personId").GetGuid());
+        using var sourceRoster = await RosterAsync(client, futureSource.Id);
+        Assert.Empty(sourceRoster.RootElement.GetProperty("students").EnumerateArray());
+        using var targetRoster = await RosterAsync(client, futureTarget.Id);
+        Assert.Equal(people.Student, Assert.Single(targetRoster.RootElement.GetProperty("students").EnumerateArray())
+            .GetProperty("personId").GetGuid());
+    }
+
+    [LocalDbExcelFact]
+    public async Task OperatorCannotShortenAnAssignmentThatExtendsBeyondTheirOwn()
+    {
+        var clock = new WebClock(Monday.ToDateTime(new(0, 0), DateTimeKind.Utc));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var people = await SeedPeopleAsync(fixture);
+        var client = fixture.Client;
+        var adminCsrf = await LoginAsync(client);
+        const string email = "limited-assignment@example.test";
+        var assignedCatechist = new GiaoLyVien { TenThanh = "Giuse", HoTenDem = "Nguyễn", Ten = "Nhân", NgaySinh = new(1985, 8, 15) };
+        await fixture.RunInScopeAsync(async services =>
+        {
+            var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+            var roles = services.GetRequiredService<RoleManager<Role>>();
+            var db = services.GetRequiredService<AppDbContext>();
+            db.GiaoLyViens.Add(assignedCatechist);
+            var user = new ApplicationUser { UserName = "limited-assignment", Email = email, EmailConfirmed = true,
+                GiaoLyVienId = people.Teacher };
+            Assert.True((await users.CreateAsync(user, CheckInApiFixture.Password)).Succeeded);
+            Assert.True((await users.AddToRoleAsync(user, AppRoles.User)).Succeeded);
+            var role = await roles.FindByNameAsync(AppRoles.User);
+            Assert.NotNull(role);
+            db.Permissions.AddRange(
+                new Permission { RoleId = role.Id, FunctionId = "BUOI_DIEM_DANH", ActionId = "MANAGE_VIEW" },
+                new Permission { RoleId = role.Id, FunctionId = "PHAN_CONG_GIAO_LY_VIEN", ActionId = "UPDATE" });
+            await db.SaveChangesAsync();
+        });
+
+        var original = new { yearId = people.Scope.Year, classId = people.Scope.Class, catechistId = assignedCatechist.Id,
+            fromDate = Monday, untilDate = Monday.AddMonths(1) };
+        using var assigned = await SendAsync(client, HttpMethod.Post, "assignments", adminCsrf, original);
+        await RequireStatus(assigned, HttpStatusCode.OK);
+        using var response = await CheckInApiFixture.ReadJson(assigned);
+        var id = response.RootElement.GetProperty("id").GetGuid();
+        using var scoped = await SendAsync(client, HttpMethod.Post, "assignments", adminCsrf,
+            original with { catechistId = people.Teacher, untilDate = Monday.AddDays(7) });
+        await RequireStatus(scoped, HttpStatusCode.OK);
+        using var logout = await SendAsync(client, HttpMethod.Post, "auth/logout", adminCsrf);
+        await RequireStatus(logout, HttpStatusCode.OK);
+
+        var csrf = await LoginAsync(client, email);
+        using var forbidden = await SendAsync(client, HttpMethod.Put, $"assignments/{id}", csrf,
+            original with { untilDate = Monday.AddDays(7) });
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        await fixture.RunInScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            var row = await db.CatechistAssignments.AsNoTracking().SingleAsync(assignment => assignment.Id == id);
+            Assert.Equal(Monday.AddMonths(1), row.UntilDate);
+        });
+    }
+
     private const string TestStudentQr = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 
     private static async Task<PeopleCatalog> SeedPeopleAsync(CheckInApiFixture fixture)
