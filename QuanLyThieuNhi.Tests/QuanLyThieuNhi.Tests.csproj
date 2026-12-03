@@ -15,5 +15,6 @@
   <ItemGroup>
     <ProjectReference Include="..\QuanLyThieuNhi.Persistence\QuanLyThieuNhi.Persistence.csproj" />
     <ProjectReference Include="..\QuanLyThieuNhi.Infrastructure\QuanLyThieuNhi.Infrastructure.csproj" />
+    <ProjectReference Include="..\QuanLyThieuNhi\QuanLyThieuNhi.csproj" />
   </ItemGroup>
 </Project>
