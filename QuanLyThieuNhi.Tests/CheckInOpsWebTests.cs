@@ -120,6 +120,39 @@ public sealed class CheckInOpsWebTests
     }
 
     [LocalDbExcelFact]
+    public async Task ManualScheduleConflictAbortsGenerationAndOpenedOccurrenceCannotMove()
+    {
+        var opens = Monday.ToDateTime(new(1, 0), DateTimeKind.Utc);
+        var clock = new WebClock(opens.AddHours(-2));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var scope = await SeedAsync(fixture);
+        var client = fixture.Client;
+        var csrf = await LoginAsync(client);
+        var firstSlot = await CreateScheduleAsync(client, csrf, scope, "08:00:00", "09:00:00");
+        await CreateScheduleAsync(client, csrf, scope, "09:00:00", "10:00:00");
+        var manual = await CreateManualSessionAsync(client, scope, Monday, opens.AddHours(1));
+        using var conflict = await SendAsync(client, HttpMethod.Post, "sessions/generate", csrf,
+            new { yearId = scope.Year, classId = scope.Class, fromDate = Monday, untilDate = Monday });
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.Equal(manual, Assert.Single(await SessionsAsync(client, scope, Monday, Monday)).Id);
+
+        using var cancel = await client.PostAsync($"api/v1/admin/attendance-sessions/{manual}/cancel", null);
+        await RequireStatus(cancel, HttpStatusCode.NoContent);
+        await GenerateAsync(client, csrf, scope, Monday, Monday);
+        var generated = (await SessionsAsync(client, scope, Monday, Monday)).Where(session => !session.Cancelled).ToArray();
+        Assert.Equal(2, generated.Length);
+        var first = Assert.Single(generated, session => session.OpensAt == opens);
+        clock.Now = opens;
+        using var move = await SendAsync(client, HttpMethod.Put, $"schedules/{firstSlot}/exceptions/{Monday:yyyy-MM-dd}", csrf,
+            new { cancelled = false, opensAt = "08:30:00", closesAt = "09:00:00" });
+        Assert.Equal(HttpStatusCode.Conflict, move.StatusCode);
+        await GenerateAsync(client, csrf, scope, Monday, Monday);
+        var frozen = Assert.Single(await SessionsAsync(client, scope, Monday, Monday), session => session.Id == first.Id);
+        Assert.Equal(opens, frozen.OpensAt);
+        Assert.Equal("Open", frozen.Status);
+    }
+
+    [LocalDbExcelFact]
     public async Task TransferRejectsMissingCsrf()
     {
         await using var fixture = await CheckInApiFixture.StartAsync();
