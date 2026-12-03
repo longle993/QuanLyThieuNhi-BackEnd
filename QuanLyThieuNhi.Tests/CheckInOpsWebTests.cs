@@ -153,6 +153,59 @@ public sealed class CheckInOpsWebTests
     }
 
     [LocalDbExcelFact]
+    public async Task OperatorCannotNarrowAWeeklySlotThatExtendsBeyondTheirAssignment()
+    {
+        var clock = new WebClock(Monday.ToDateTime(new(0, 0), DateTimeKind.Utc));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var people = await SeedPeopleAsync(fixture);
+        var client = fixture.Client;
+        var adminCsrf = await LoginAsync(client);
+        var slotId = await CreateScheduleAsync(client, adminCsrf, people.Scope, "08:00:00", "09:00:00");
+        const string email = "limited-schedule@example.test";
+        await fixture.RunInScopeAsync(async services =>
+        {
+            var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+            var roles = services.GetRequiredService<RoleManager<Role>>();
+            var db = services.GetRequiredService<AppDbContext>();
+            var user = new ApplicationUser { UserName = "limited-schedule", Email = email, EmailConfirmed = true,
+                GiaoLyVienId = people.Teacher };
+            Assert.True((await users.CreateAsync(user, CheckInApiFixture.Password)).Succeeded);
+            Assert.True((await users.AddToRoleAsync(user, AppRoles.User)).Succeeded);
+            var role = await roles.FindByNameAsync(AppRoles.User);
+            Assert.NotNull(role);
+            db.Permissions.AddRange(
+                new Permission { RoleId = role.Id, FunctionId = "BUOI_DIEM_DANH", ActionId = "MANAGE_VIEW" },
+                new Permission { RoleId = role.Id, FunctionId = "BUOI_DIEM_DANH", ActionId = "UPDATE" });
+            await db.SaveChangesAsync();
+        });
+        using var assigned = await SendAsync(client, HttpMethod.Post, "assignments", adminCsrf,
+            new { yearId = people.Scope.Year, classId = people.Scope.Class, catechistId = people.Teacher,
+                fromDate = Monday, untilDate = Monday.AddDays(7) });
+        await RequireStatus(assigned, HttpStatusCode.OK);
+        var path = $"{Api}/schedules?yearId={people.Scope.Year}&classId={people.Scope.Class}";
+        using var originalList = await client.GetAsync(path);
+        await RequireStatus(originalList, HttpStatusCode.OK);
+        using var before = await CheckInApiFixture.ReadJson(originalList);
+        var original = Assert.Single(before.RootElement.GetProperty("items").EnumerateArray());
+        var version = original.GetProperty("version").GetGuid();
+
+        using var logout = await SendAsync(client, HttpMethod.Post, "auth/logout", adminCsrf);
+        await RequireStatus(logout, HttpStatusCode.OK);
+        var csrf = await LoginAsync(client, email);
+        using var narrowed = await SendAsync(client, HttpMethod.Put, $"schedules/{slotId}", csrf,
+            new { yearId = people.Scope.Year, classId = people.Scope.Class, dayOfWeek = (int)DayOfWeek.Monday,
+                fromDate = Monday, untilDate = Monday.AddDays(7), opensAt = "08:00:00", closesAt = "09:00:00",
+                studentAttendanceEnabled = true, catechistAttendanceEnabled = true, version });
+        Assert.Equal(HttpStatusCode.Forbidden, narrowed.StatusCode);
+        using var currentList = await client.GetAsync(path);
+        await RequireStatus(currentList, HttpStatusCode.OK);
+        using var after = await CheckInApiFixture.ReadJson(currentList);
+        var current = Assert.Single(after.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(version, current.GetProperty("version").GetGuid());
+        Assert.Equal(Monday.AddMonths(1), DateOnly.Parse(current.GetProperty("untilDate").GetString()!));
+    }
+
+    [LocalDbExcelFact]
     public async Task TransferRejectsMissingCsrf()
     {
         await using var fixture = await CheckInApiFixture.StartAsync();
