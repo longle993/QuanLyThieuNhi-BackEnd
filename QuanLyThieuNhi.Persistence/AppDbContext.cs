@@ -1,4 +1,5 @@
 using QuanLyThieuNhi.Persistence.Configurations;
+using QuanLyThieuNhi.Domain.Entities.Attendance;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +41,14 @@ namespace QuanLyThieuNhi.Persistence
         public DbSet<PersonQrCode> PersonQrCodes => Set<PersonQrCode>();
 
 
+        public DbSet<AttendanceSession> AttendanceSessions => Set<AttendanceSession>();
+        public DbSet<CatechistAssignment> CatechistAssignments => Set<CatechistAssignment>();
+        public DbSet<AttendanceRosterEntry> AttendanceRoster => Set<AttendanceRosterEntry>();
+        public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+        public DbSet<AttendanceReceipt> AttendanceReceipts => Set<AttendanceReceipt>();
+        public DbSet<AttendanceAudit> AttendanceAudits => Set<AttendanceAudit>();
+        public DbSet<LegacyCheckInCredential> LegacyCheckInCredentials => Set<LegacyCheckInCredential>();
+        public DbSet<AndroidAuthSession> AndroidAuthSessions => Set<AndroidAuthSession>();
         public DbSet<ExcelTemplate> ExcelTemplates => Set<ExcelTemplate>();
         public DbSet<ExcelImportReceipt> ExcelImportReceipts => Set<ExcelImportReceipt>();
 
@@ -133,6 +142,15 @@ namespace QuanLyThieuNhi.Persistence
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.ConfigureAttendance();
+            modelBuilder.Entity<AndroidAuthSession>(session =>
+            {
+                session.Property(x => x.RefreshHash).HasMaxLength(64).IsUnicode(false);
+                session.Property(x => x.SecurityStamp).HasMaxLength(256);
+                session.HasIndex(x => x.RefreshHash).IsUnique();
+                session.HasIndex(x => x.UserId);
+                session.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId);
+            });
             modelBuilder.ApplyConfiguration(new ExcelTemplateConfiguration());
             modelBuilder.Entity<ExcelImportReceipt>(receipt =>
             {

@@ -154,7 +154,7 @@ internal sealed class CheckInApiFixture : IAsyncDisposable
         {
             await fixture.RunInScopeAsync(async services =>
             {
-                await services.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+                await fixture.GetScratchDb(services).Database.MigrateAsync();
                 await AuthorizationSeeder.SeedAsync(services.GetRequiredService<AppDbContext>(),
                     services.GetRequiredService<RoleManager<Role>>(), CancellationToken.None);
                 var users = services.GetRequiredService<UserManager<ApplicationUser>>();
@@ -199,27 +199,43 @@ internal sealed class CheckInApiFixture : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();
-        try { await RunInScopeAsync(services => services.GetRequiredService<AppDbContext>().Database.EnsureDeletedAsync()); }
+        try { await RunInScopeAsync(services => GetScratchDb(services).Database.EnsureDeletedAsync()); }
         finally { await _factory.DisposeAsync(); }
+    }
+
+    private AppDbContext GetScratchDb(IServiceProvider services)
+    {
+        var db = services.GetRequiredService<AppDbContext>();
+        var connection = db.Database.GetDbConnection();
+        if (!connection.Database.Equals(_factory.DatabaseName, StringComparison.Ordinal) ||
+            !connection.DataSource.Equals(@"(localdb)\MSSQLLocalDB", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Check-in tests require this fixture's own LocalDB catalog.");
+        return db;
     }
 
     private sealed class ApiFactory(Action<IServiceCollection>? overrides) : WebApplicationFactory<AuthController>
     {
-        private readonly string _connection =
-            $@"Server=(localdb)\MSSQLLocalDB;Database=CheckInApiTests_{Guid.NewGuid():N};Integrated Security=true;TrustServerCertificate=true";
+        public string DatabaseName { get; } = $"CheckInApiTests_{Guid.NewGuid():N}";
+
+        private string Connection =>
+            $@"Server=(localdb)\MSSQLLocalDB;Database={DatabaseName};Integrated Security=true;TrustServerCertificate=true";
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SQLConfiguration:ConnectionString"] = _connection,
+                ["SQLConfiguration:ConnectionString"] = Connection,
                 ["AuthorizationSeed:Enabled"] = "false",
                 ["BootstrapAdmin:Enabled"] = "false",
                 ["AndroidAuth:SigningKey"] = "Test-only-checkin-signing-key-at-least-32-characters",
                 ["AndroidAuth:Issuer"] = "CheckInApiTests",
                 ["AndroidAuth:Audience"] = "CheckInApiTests"
             }));
-            if (overrides is not null) builder.ConfigureServices(overrides);
+            builder.ConfigureServices(services =>
+            {
+                services.AddDbContext<AppDbContext>(options => options.UseSqlServer(Connection));
+                overrides?.Invoke(services);
+            });
         }
     }
 }

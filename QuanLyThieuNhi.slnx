@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/tools/">
+    <Project Path="tools/LegacyCheckInImporter/LegacyCheckInImporter.csproj" />
+  </Folder>
   <Project Path="QuanLyThieuNhi.Application/QuanLyThieuNhi.Application.csproj" />
   <Project Path="QuanLyThieuNhi.Domain/QuanLyThieuNhi.Domain.csproj" />
   <Project Path="QuanLyThieuNhi.Infrastructure/QuanLyThieuNhi.Infrastructure.csproj" />

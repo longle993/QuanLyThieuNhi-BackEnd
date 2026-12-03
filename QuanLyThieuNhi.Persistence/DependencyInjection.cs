@@ -1,4 +1,7 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using QuanLyThieuNhi.Application.Commands.Android;
+using QuanLyThieuNhi.Application.Queries.Android;
 using QuanLyThieuNhi.Application.Commands.Excel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Identity;
@@ -27,6 +30,16 @@ namespace QuanLyThieuNhi.Persistence
                 .AddEntityFrameworkStores<AppDbContext>()
                 .AddDefaultTokenProviders();
 
+            services.TryAddSingleton(TimeProvider.System);
+            services.AddScoped<AndroidAuthService>();
+            services.AddScoped<IAndroidAuth>(provider => provider.GetRequiredService<AndroidAuthService>());
+            services.AddScoped<IAndroidYears, AndroidYearsService>();
+            services.AddScoped<AttendanceScope>();
+            services.AddScoped<AndroidAttendanceQueries>();
+            services.AddScoped<IAndroidAttendanceQueries>(provider => provider.GetRequiredService<AndroidAttendanceQueries>());
+            services.AddScoped<IManageAndroidAttendance, AndroidAttendanceManagement>();
+            services.AddScoped<IAndroidCheckIn, AndroidCheckInService>();
+            services.AddScoped<LegacyCredentialImporter>();
             services.AddScoped<IdentitySeeder>();
             services.AddScoped<IAccountService, AccountService>();
             services.AddScoped<IPermissionService, PermissionService>();

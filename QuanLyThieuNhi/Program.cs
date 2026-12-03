@@ -15,11 +15,19 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.InstallServicesInAssembly(builder.Configuration);
 builder.Services.AddGiaoLyVienAuthorization();
+AndroidBearer.Register(builder.Services);
 builder.Services.AddControllers()
     .ConfigureApiBehaviorOptions(options =>
     {
         options.InvalidModelStateResponseFactory = context =>
         {
+            if (context.HttpContext.Request.Path.StartsWithSegments("/api/v1"))
+            {
+                var message = context.ModelState.Values.SelectMany(value => value.Errors)
+                    .Select(error => error.ErrorMessage).FirstOrDefault() ?? "Dữ liệu không hợp lệ.";
+                return new BadRequestObjectResult(new { title = "Dữ liệu không hợp lệ", code = "VALIDATION_ERROR", message });
+            }
+
             var errors = context.ModelState
                 .SelectMany(entry => entry.Value!.Errors)
                 .Select(error => new ApiResultError(

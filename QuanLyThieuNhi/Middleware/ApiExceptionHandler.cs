@@ -1,4 +1,5 @@
-﻿using FluentValidation;
+using FluentValidation;
+using QuanLyThieuNhi.Application.Commands.Android;
 using Microsoft.AspNetCore.Diagnostics;
 using QuanLyThieuNhi.Application.Exceptions;
 using QuanLyThieuNhi.Application.Models;
@@ -10,6 +11,13 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
+        if (exception is AndroidFailure failure)
+        {
+            context.Response.StatusCode = failure.Status;
+            await context.Response.WriteAsJsonAsync(new { title = failure.Message, message = failure.Message, code = failure.Code }, ct);
+            return true;
+        }
+
         var (statusCode, errors) = MapException(exception);
 
         if (statusCode == StatusCodes.Status500InternalServerError)

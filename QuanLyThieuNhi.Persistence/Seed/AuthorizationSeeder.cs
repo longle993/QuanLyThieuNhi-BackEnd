@@ -24,7 +24,10 @@ public static class AuthorizationSeeder
             (ActionIds.Delete, "Xóa"),
             (ActionIds.Approve, "Duyệt"),
             (ActionIds.Import, "Nhập"),
-            (ActionIds.Export, "Xuất")
+            (ActionIds.Export, "Xuất"),
+            (ActionIds.CheckIn, "Điểm danh"),
+            (ActionIds.ManageView, "Xem quản trị"),
+            (ActionIds.CheckInCatechist, "Điểm danh giáo lý viên")
         };
         var functions = new (string Id, string Name)[]
         {
@@ -33,7 +36,9 @@ public static class AuthorizationSeeder
             (FunctionIds.ThieuNhi, "Thiếu nhi"),
             (FunctionIds.NamHoc, "Năm học"),
             (FunctionIds.GhiDanh, "Ghi danh"),
-            (FunctionIds.LichDiemDanh, "Lịch điểm danh")
+            (FunctionIds.LichDiemDanh, "Lịch điểm danh"),
+            (FunctionIds.BuoiDiemDanh, "Buổi điểm danh"),
+            (FunctionIds.PhanCongGiaoLyVien, "Phân công giáo lý viên")
         };
         var links = new (string FunctionId, string ActionId)[]
         {
@@ -66,7 +71,16 @@ public static class AuthorizationSeeder
             (FunctionIds.LichDiemDanh, ActionIds.View),
             (FunctionIds.LichDiemDanh, ActionIds.Create),
             (FunctionIds.LichDiemDanh, ActionIds.Update),
-            (FunctionIds.LichDiemDanh, ActionIds.Delete)
+            (FunctionIds.LichDiemDanh, ActionIds.Delete),
+            (FunctionIds.BuoiDiemDanh, ActionIds.View),
+            (FunctionIds.BuoiDiemDanh, ActionIds.CheckIn),
+            (FunctionIds.BuoiDiemDanh, ActionIds.CheckInCatechist),
+            (FunctionIds.BuoiDiemDanh, ActionIds.ManageView),
+            (FunctionIds.BuoiDiemDanh, ActionIds.Create),
+            (FunctionIds.BuoiDiemDanh, ActionIds.Update),
+            (FunctionIds.PhanCongGiaoLyVien, ActionIds.View),
+            (FunctionIds.PhanCongGiaoLyVien, ActionIds.Create),
+            (FunctionIds.PhanCongGiaoLyVien, ActionIds.Delete)
         };
 
         var actionIds = await context.Actions.Select(action => action.Id).ToHashSetAsync(ct);

@@ -125,6 +125,228 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceAudit", b =>
+                {
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(12)");
+
+                    b.HasKey("RecordId");
+
+                    b.ToTable("AttendanceAudits");
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceReceipt", b =>
+                {
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RequestKeyHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("ActorId", "RequestKeyHash");
+
+                    b.ToTable("AttendanceReceipts");
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PersonType")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId", "PersonType", "PersonId")
+                        .IsUnique();
+
+                    b.ToTable("AttendanceRecords");
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRosterEntry", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PersonType")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(36)");
+
+                    b.Property<string>("FamilyName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("GivenName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("SaintName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("SessionId", "PersonType", "PersonId");
+
+                    b.ToTable("AttendanceRoster");
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Cancelled")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CatechistAttendanceEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClassName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("ClosesAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("OpensAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("StudentAttendanceEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("YearId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("YearId", "Date");
+
+                    b.HasIndex("ClassId", "OpensAtUtc", "ClosesAtUtc")
+                        .IsUnique();
+
+                    b.ToTable("AttendanceSessions", t =>
+                        {
+                            t.HasCheckConstraint("CK_AttendanceSessions_Window", "[OpensAtUtc] < [ClosesAtUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.CatechistAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CatechistId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("UntilDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("YearId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CatechistId", "YearId", "ClassId", "FromDate", "UntilDate");
+
+                    b.ToTable("CatechistAssignments", t =>
+                        {
+                            t.HasCheckConstraint("CK_CatechistAssignments_Window", "[UntilDate] IS NULL OR [FromDate] < [UntilDate]");
+                        });
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.LegacyCheckInCredential", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("ImportedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PersonType")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("TokenHash");
+
+                    b.ToTable("LegacyCheckInCredentials");
+                });
+
             modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Authorization.ActionInFunction", b =>
                 {
                     b.Property<string>("FunctionId")
@@ -616,6 +838,42 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.ToTable("ExcelTemplates");
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Persistence.Identity.AndroidAuthSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RefreshHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RefreshHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AndroidAuthSessions");
+                });
+
             modelBuilder.Entity("QuanLyThieuNhi.Persistence.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -740,6 +998,33 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceAudit", b =>
+                {
+                    b.HasOne("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRecord", null)
+                        .WithOne()
+                        .HasForeignKey("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceAudit", "RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRecord", b =>
+                {
+                    b.HasOne("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRosterEntry", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId", "PersonType", "PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRosterEntry", b =>
+                {
+                    b.HasOne("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Authorization.ActionInFunction", b =>
                 {
                     b.HasOne("QuanLyThieuNhi.Domain.Entities.Authorization.SystemAction", "Action")
@@ -838,6 +1123,15 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                         .WithOne()
                         .HasForeignKey("QuanLyThieuNhi.Domain.Entities.UserEntities.PersonQrCode", "ThieuNhiId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Persistence.Identity.AndroidAuthSession", b =>
+                {
+                    b.HasOne("QuanLyThieuNhi.Persistence.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("QuanLyThieuNhi.Persistence.Identity.ApplicationUser", b =>

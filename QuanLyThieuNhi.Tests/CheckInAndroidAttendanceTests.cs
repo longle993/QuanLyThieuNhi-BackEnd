@@ -12,6 +12,7 @@ using QuanLyThieuNhi.Domain.Entities.UserEntities;
 using QuanLyThieuNhi.Domain.Enums;
 using QuanLyThieuNhi.Persistence;
 using QuanLyThieuNhi.Persistence.Identity;
+using QuanLyThieuNhi.Persistence.Services;
 using Xunit;
 
 namespace QuanLyThieuNhi.Tests;
@@ -134,6 +135,7 @@ public sealed class CheckInAndroidAttendanceTests
             using var conflictData = await CheckInApiFixture.ReadJson(conflict);
             Assert.Equal("IDEMPOTENCY_CONFLICT", conflictData.RootElement.GetProperty("code").GetString());
             await ExpectCheckInFailure(fixture, bearer, session, "students", StudentCredential, HttpStatusCode.Conflict, "SESSION_CLOSED");
+            await AssertCountsAsync(fixture, records: 2, receipts: 3, audits: 2);
         }
         finally
         {
@@ -231,35 +233,36 @@ public sealed class CheckInAndroidAttendanceTests
         await fixture.RunInScopeAsync(async services =>
         {
             var db = services.GetRequiredService<AppDbContext>();
-            var imports = new[]
+            var imports = new LegacyCredentialInput[]
             {
-                new LegacySource("Student", oldStudentId, Hash(oldStudent)),
-                new LegacySource("Catechist", oldTeacherId, Hash(oldTeacher)),
-                new LegacySource("Student", oldStudentId, Hash(oldRevoked), Opens.AddDays(-1)),
-                new LegacySource("Student", Guid.NewGuid(), Hash("missing-map")),
+                new("Student", oldStudentId, Hash(oldStudent)),
+                new("Catechist", oldTeacherId, Hash(oldTeacher)),
+                new("Student", oldStudentId, Hash(oldRevoked), Opens.AddDays(-1)),
+                new("Student", Guid.NewGuid(), Hash("missing-map")),
             };
             var mappings = new[]
             {
-                new LegacyMap("Student", oldStudentId, catalog.Student),
-                new LegacyMap("Catechist", oldTeacherId, catalog.Teacher)
+                new LegacyPersonMapping("Student", oldStudentId, catalog.Student),
+                new LegacyPersonMapping("Catechist", oldTeacherId, catalog.Teacher)
             };
-            var dryRun = await ImportLegacyAsync(db, clock, imports, mappings, apply: false);
-            Assert.Equal(2, dryRun["Imported"]);
+            var importer = new LegacyCredentialImporter(db, clock);
+            var dryRun = await importer.ImportAsync(new(imports, mappings), apply: false, CancellationToken.None);
+            Assert.Equal(2, dryRun.Imported);
             Assert.Equal(0, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM LegacyCheckInCredentials").SingleAsync());
 
-            var written = await ImportLegacyAsync(db, clock, imports, mappings, apply: true);
-            Assert.Equal(2, written["Imported"]);
-            Assert.Equal(1, written["Revoked"]);
-            Assert.Equal(1, written["MissingMapping"]);
-            Assert.Equal(0, written["Conflict"]);
-            var afterRepeat = await ImportLegacyAsync(db, clock, imports, mappings, apply: true);
-            Assert.Equal(0, afterRepeat["Imported"]);
-            Assert.Equal(2, afterRepeat["AlreadyImported"]);
+            var written = await importer.ImportAsync(new(imports, mappings), apply: true, CancellationToken.None);
+            Assert.Equal(2, written.Imported);
+            Assert.Equal(1, written.Revoked);
+            Assert.Equal(1, written.MissingMapping);
+            Assert.Equal(0, written.Conflict);
+            var afterRepeat = await importer.ImportAsync(new(imports, mappings), apply: true, CancellationToken.None);
+            Assert.Equal(0, afterRepeat.Imported);
+            Assert.Equal(2, afterRepeat.AlreadyImported);
 
-            var anotherMap = new[] { new LegacyMap("Catechist", oldTeacherId, catalog.Teacher) };
-            var conflict = await ImportLegacyAsync(db, clock,
-                [new("Catechist", oldTeacherId, Hash(oldStudent))], anotherMap, apply: true);
-            Assert.Equal(1, conflict["Conflict"]);
+            var anotherMap = new[] { new LegacyPersonMapping("Catechist", oldTeacherId, catalog.Teacher) };
+            var conflict = await importer.ImportAsync(new(
+                [new("Catechist", oldTeacherId, Hash(oldStudent))], anotherMap), apply: true, CancellationToken.None);
+            Assert.Equal(1, conflict.Conflict);
             var hashes = await db.Database.SqlQueryRaw<string>("SELECT TokenHash AS [Value] FROM LegacyCheckInCredentials").ToListAsync();
             Assert.Equal(new[] { Hash(oldStudent), Hash(oldTeacher) }.Order(), hashes.Order());
         });
@@ -282,39 +285,51 @@ public sealed class CheckInAndroidAttendanceTests
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private static async Task<IReadOnlyDictionary<string, int>> ImportLegacyAsync(AppDbContext db, TimeProvider clock,
-        LegacySource[] credentials, LegacyMap[] mappings, bool apply)
+    [LocalDbExcelFact]
+    public async Task LateAuditFailureRollsBackCheckInAndReceipt_AndSameKeyCanRetry()
     {
-        var assembly = db.GetType().Assembly;
-        Type Find(string name) => assembly.GetType($"QuanLyThieuNhi.Persistence.Services.{name}") ??
-            throw new Xunit.Sdk.XunitException($"Missing legacy credential import contract: {name}");
-        var importerType = Find("LegacyCredentialImporter");
-        var sourceType = Find("LegacyCredentialInput");
-        var mapType = Find("LegacyPersonMapping");
-        var source = Array.CreateInstance(sourceType, credentials.Length);
-        var map = Array.CreateInstance(mapType, mappings.Length);
-        for (var i = 0; i < credentials.Length; i++)
+        var clock = new TestClock(Opens.AddMinutes(-1));
+        await using var fixture = await StartAsync(clock);
+        var catalog = await SeedAsync(fixture);
+        await AdminLoginAsync(fixture);
+        var session = await CreateWithAssignmentAsync(fixture, catalog, Opens, Opens.AddMinutes(5));
+        var bearer = await BearerAsync(fixture);
+        clock.Now = Opens;
+        await fixture.RunInScopeAsync(async services =>
         {
-            var item = credentials[i];
-            source.SetValue(Activator.CreateInstance(sourceType, item.PersonType, item.SourceId, item.Hash, item.RevokedAt), i);
-        }
-        for (var i = 0; i < mappings.Length; i++)
-        {
-            var item = mappings[i];
-            map.SetValue(Activator.CreateInstance(mapType, item.PersonType, item.SourceId, item.TargetId), i);
-        }
+            var db = services.GetRequiredService<AppDbContext>();
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER ForceCheckInAuditFailure ON AttendanceAudits AFTER INSERT AS
+                BEGIN
+                    THROW 51001, 'Forced attendance audit failure', 1;
+                END
+                """);
+        });
 
-        var request = Activator.CreateInstance(Find("LegacyCredentialImport"), source, map);
-        var importer = Activator.CreateInstance(importerType, db, clock);
-        var task = (Task)importerType.GetMethod("ImportAsync")!.Invoke(importer, [request, apply, CancellationToken.None])!;
-        await task;
-        var result = task.GetType().GetProperty("Result")!.GetValue(task)!;
-        return new[] { "Imported", "Revoked", "MissingMapping", "Conflict", "AlreadyImported" }
-            .ToDictionary(name => name, name => (int)result.GetType().GetProperty(name)!.GetValue(result)!);
+        using var failed = await ScanAsync(fixture, bearer, session, "students", StudentCredential, "rollback-scan-001");
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        await AssertCountsAsync(fixture, records: 0, receipts: 0, audits: 0);
+        await fixture.RunInScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER ForceCheckInAuditFailure");
+        });
+
+        using var successful = await ScanAsync(fixture, bearer, session, "students", StudentCredential, "rollback-scan-001");
+        Assert.Equal(HttpStatusCode.OK, successful.StatusCode);
+        using var created = await CheckInApiFixture.ReadJson(successful);
+        Assert.Equal("Created", created.RootElement.GetProperty("resultCode").GetString());
+        await AssertCountsAsync(fixture, records: 1, receipts: 1, audits: 1);
     }
 
-    private sealed record LegacySource(string PersonType, Guid SourceId, string Hash, DateTimeOffset? RevokedAt = null);
-    private sealed record LegacyMap(string PersonType, Guid SourceId, Guid TargetId);
+    private static Task AssertCountsAsync(CheckInApiFixture fixture, int records, int receipts, int audits) =>
+        fixture.RunInScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            Assert.Equal(records, await db.AttendanceRecords.CountAsync());
+            Assert.Equal(receipts, await db.AttendanceReceipts.CountAsync());
+            Assert.Equal(audits, await db.AttendanceAudits.CountAsync());
+        });
 
     private static async Task ExpectCheckInFailure(CheckInApiFixture fixture, string bearer, Guid session, string group,
         string credential, HttpStatusCode status, string code)
