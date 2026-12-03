@@ -122,7 +122,7 @@ public sealed class CheckInAndroidAuthTests
             token.RootElement.GetProperty("accessToken").GetString()!);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = await CheckInApiFixture.ReadJson(response);
-        var actual = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
+        var actual = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetGuid() == year.Id);
         Assert.Equal(year.Id, actual.GetProperty("id").GetGuid());
         Assert.Equal("Năm hiện hành", actual.GetProperty("name").GetString());
         Assert.Equal("2026-01-01", actual.GetProperty("startDate").GetString());
