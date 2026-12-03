@@ -1,5 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
-using QuanLyThieuNhi.Application.Excel;
+using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Application.Models;
 using QuanLyThieuNhi.Authorization;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
@@ -10,10 +11,13 @@ namespace QuanLyThieuNhi.Controllers;
 public sealed partial class ThieuNhiController
 {
     [HttpGet("import/template")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [Permission(FunctionIds.ThieuNhi, ActionIds.Import)]
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, ExcelContentType)]
-    public Task<IActionResult> GetImportTemplate(CancellationToken ct)
-        => DownloadExcel(ExcelResource.ThieuNhi, null, ct);
+    [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetImportTemplate([FromQuery, Required] string templateId, CancellationToken ct)
+        => DownloadExcel(ExcelResource.ThieuNhi, templateId, null, ct);
 
     [HttpPost("import/validate")]
     [Permission(FunctionIds.ThieuNhi, ActionIds.Import)]
@@ -23,9 +27,10 @@ public sealed partial class ThieuNhiController
     [ProducesResponseType<ApiResult<ExcelReport>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
-    public Task<ActionResult<ApiResult<ExcelReport>>> ValidateImport(IFormFile file, [FromQuery] Guid namHocId,
+    [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<ApiResult<ExcelReport>>> ValidateImport(IFormFile file, [FromQuery, Required] string templateId, [FromQuery] Guid namHocId,
         CancellationToken ct, [FromQuery] ExcelMode mode = ExcelMode.Skip)
-        => ImportExcel(ExcelResource.ThieuNhi, FunctionIds.ThieuNhi, namHocId, mode, file, false, null, ct);
+        => ImportExcel(ExcelResource.ThieuNhi, FunctionIds.ThieuNhi, templateId, namHocId, mode, file, false, null, ct);
 
     [HttpPost("import")]
     [Permission(FunctionIds.ThieuNhi, ActionIds.Import)]
@@ -36,10 +41,10 @@ public sealed partial class ThieuNhiController
     [ProducesResponseType<ApiResult<ExcelReport>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
-    public Task<ActionResult<ApiResult<ExcelReport>>> CommitImport(IFormFile file, [FromQuery] Guid namHocId,
+    public Task<ActionResult<ApiResult<ExcelReport>>> CommitImport(IFormFile file, [FromQuery, Required] string templateId, [FromQuery] Guid namHocId,
         [FromHeader(Name = "Idempotency-Key")] string idempotencyKey, CancellationToken ct,
         [FromQuery] ExcelMode mode = ExcelMode.Skip)
-        => ImportExcel(ExcelResource.ThieuNhi, FunctionIds.ThieuNhi, namHocId, mode, file, true, idempotencyKey, ct);
+        => ImportExcel(ExcelResource.ThieuNhi, FunctionIds.ThieuNhi, templateId, namHocId, mode, file, true, idempotencyKey, ct);
 
     [HttpGet("export")]
     [Permission(FunctionIds.ThieuNhi, ActionIds.Export)]
@@ -47,7 +52,7 @@ public sealed partial class ThieuNhiController
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, ExcelContentType)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
-    public Task<IActionResult> Export([FromQuery] Guid namHocId, [FromQuery] PhanNganh? phanNganh, [FromQuery] Guid? lopId,
+    public Task<IActionResult> Export([FromQuery, Required] string templateId, [FromQuery] Guid namHocId, [FromQuery] PhanNganh? phanNganh, [FromQuery] Guid? lopId,
         [FromQuery] UserStatus? status, CancellationToken ct)
-        => DownloadExcel(ExcelResource.ThieuNhi, new ExcelExportFilter(namHocId, phanNganh, lopId, Status: status), ct);
+        => DownloadExcel(ExcelResource.ThieuNhi, templateId, new ExcelExportFilter(namHocId, phanNganh, lopId, Status: status), ct);
 }

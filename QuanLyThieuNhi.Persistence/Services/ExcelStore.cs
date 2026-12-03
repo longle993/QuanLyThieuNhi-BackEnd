@@ -4,7 +4,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using QuanLyThieuNhi.Application.Excel;
+using QuanLyThieuNhi.Application.Commands.Excel;
+using QuanLyThieuNhi.Application.Commands.Excel.Import;
 using QuanLyThieuNhi.Application.Exceptions;
 using QuanLyThieuNhi.Application.Interfaces;
 using QuanLyThieuNhi.Domain.Entities;
@@ -15,15 +16,19 @@ namespace QuanLyThieuNhi.Persistence.Services;
 
 public sealed class ExcelStore(AppDbContext db, IUnitOfWork unitOfWork) : IExcelStore
 {
-    public async Task<ExcelReport> ImportAsync(ExcelImportRequest request, string fingerprint,
+    public async Task<ExcelReport> ImportAsync(ImportExcelCommand request, ExcelTemplateDefinition definition, string fingerprint,
         Func<IReadOnlyList<ExcelRow>> read, CancellationToken ct)
     {
-        var previewRows = request.Commit ? null : read();
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var active = await ExcelTemplateCatalog.GetActiveAsync(db, definition.Revision.Key, ct);
+            if (active != definition.Revision)
+                throw ExcelTemplateSelection.StaleWorkbook();
+
+            var rows = read();
             if (!request.Commit)
-                return await StageAsync(request, () => previewRows!, ct);
+                return await StageAsync(request, rows, ct);
 
             var key = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(request.IdempotencyKey!)));
             var userId = request.UserId!.Value;
@@ -49,7 +54,7 @@ public sealed class ExcelStore(AppDbContext db, IUnitOfWork unitOfWork) : IExcel
                 return JsonSerializer.Deserialize<ExcelReport>(previous.Report)!;
             }
 
-            var report = await StageAsync(request, read, ct);
+            var report = await StageAsync(request, rows, ct);
             if (!report.Committed)
                 return report;
 
@@ -76,10 +81,9 @@ public sealed class ExcelStore(AppDbContext db, IUnitOfWork unitOfWork) : IExcel
     private static ResourceConflictException Conflict(Exception ex) =>
         new("Dữ liệu vừa thay đổi hoặc xung đột. Hãy kiểm tra lại và thử lại.", ex);
 
-    private async Task<ExcelReport> StageAsync(ExcelImportRequest request, Func<IReadOnlyList<ExcelRow>> read, CancellationToken ct)
+    private async Task<ExcelReport> StageAsync(ImportExcelCommand request, IReadOnlyList<ExcelRow> rows, CancellationToken ct)
     {
         await CheckYearAsync(request.NamHocId, ct);
-        var rows = read();
         var valid = rows.Where(row => row.Error is null).ToArray();
         IReadOnlyList<Lop> classes = [];
         Dictionary<int, Lop>? classMatches = null;
@@ -151,6 +155,7 @@ public sealed class ExcelStore(AppDbContext db, IUnitOfWork unitOfWork) : IExcel
                     row.Entity.Status = original.Status;
                     if (row.Entity is Lop replacement && original is Lop oldClass)
                         replacement.SoLuong = oldClass.SoLuong;
+                    PreserveOmittedFields(row, original);
                 }
                 additions.Add(row);
                 planned[i] = planned[i] with { Id = row.Entity.Id };
@@ -162,6 +167,23 @@ public sealed class ExcelStore(AppDbContext db, IUnitOfWork unitOfWork) : IExcel
 
         return new(planned.Length, planned.Count(x => x.Action == "create"), planned.Count(x => x.Action == "replace"),
             planned.Count(x => x.Action == "skip"), errors, committed, planned);
+    }
+
+    private static void PreserveOmittedFields(ExcelRow row, BaseEntity original)
+    {
+        if (row.PresentFields is not { } fields)
+            return;
+
+        if (row.Entity is GiaoLyVien teacher && original is GiaoLyVien originalTeacher)
+        {
+            if (!fields.Contains(nameof(GiaoLyVien.Email)))
+                teacher.Email = originalTeacher.Email;
+            if (!fields.Contains(nameof(GiaoLyVien.SoDienThoai)))
+                teacher.SoDienThoai = originalTeacher.SoDienThoai;
+        }
+        if (row.Entity is ThieuNhi child && original is ThieuNhi originalChild &&
+            !fields.Contains(nameof(ThieuNhi.SoDienThoaiPhuHuynh)))
+            child.SoDienThoaiPhuHuynh = originalChild.SoDienThoaiPhuHuynh;
     }
 
     private async Task ApplyAsync(ExcelResource resource, IReadOnlyList<ExcelRow> additions, Guid[] replaced, CancellationToken ct)
@@ -234,8 +256,9 @@ public sealed class ExcelStore(AppDbContext db, IUnitOfWork unitOfWork) : IExcel
         }
     }
 
-    public async Task<IReadOnlyList<ExcelRow>> ExportAsync(ExcelResource resource, ExcelExportFilter filter, CancellationToken ct)
+    public async Task<IReadOnlyList<ExcelRow>> ExportAsync(ExcelTemplateDefinition definition, ExcelExportFilter filter, CancellationToken ct)
     {
+        var resource = definition.Revision.Key.Resource;
         await CheckYearAsync(filter.NamHocId, ct);
 
         if (resource == ExcelResource.Lop)

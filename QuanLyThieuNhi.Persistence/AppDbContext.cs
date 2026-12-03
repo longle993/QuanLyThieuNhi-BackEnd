@@ -40,6 +40,7 @@ namespace QuanLyThieuNhi.Persistence
         public DbSet<PersonQrCode> PersonQrCodes => Set<PersonQrCode>();
 
 
+        public DbSet<ExcelTemplate> ExcelTemplates => Set<ExcelTemplate>();
         public DbSet<ExcelImportReceipt> ExcelImportReceipts => Set<ExcelImportReceipt>();
 
         public DbSet<Function> Functions => Set<Function>();
@@ -132,6 +133,7 @@ namespace QuanLyThieuNhi.Persistence
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.ApplyConfiguration(new ExcelTemplateConfiguration());
             modelBuilder.Entity<ExcelImportReceipt>(receipt =>
             {
                 receipt.HasKey(x => new { x.UserId, x.Resource, x.Key });

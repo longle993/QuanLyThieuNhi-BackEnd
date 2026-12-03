@@ -589,6 +589,33 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.ToTable("ExcelImportReceipts");
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Persistence.ExcelTemplate", b =>
+                {
+                    b.Property<int>("Direction")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Resource")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TemplateId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Direction", "Resource", "TemplateId");
+
+                    b.ToTable("ExcelTemplates");
+                });
+
             modelBuilder.Entity("QuanLyThieuNhi.Persistence.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")

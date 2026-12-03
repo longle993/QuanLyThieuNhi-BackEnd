@@ -1,0 +1,12 @@
+<template id="003" version="1" resource="Lop">
+  <parent form="BaseTemplate" />
+  <tables>
+    <table index="1" name="Lop" />
+  </tables>
+  <title>Danh sách lớp</title>
+  <subtitle>Dữ liệu xuất từ hệ thống quản lý thiếu nhi.</subtitle>
+  <fields>
+    <field columnName="PhanNganh" header="Phân ngành" type="PhanNganh" reference="1.PhanNganh" />
+    <field columnName="TenLop" header="Tên lớp" type="String" reference="1.TenLop" />
+  </fields>
+</template>

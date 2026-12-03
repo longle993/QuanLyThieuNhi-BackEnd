@@ -1,0 +1,20 @@
+<template id="002" version="1" resource="ThieuNhi">
+  <parent form="BaseTemplate" />
+  <tables>
+    <table index="1" name="ThieuNhi" />
+    <table index="2" name="Lop" />
+  </tables>
+  <title>Danh sách thiếu nhi</title>
+  <subtitle>Dữ liệu xuất từ hệ thống quản lý thiếu nhi.</subtitle>
+  <fields>
+    <field columnName="Id" header="ID" type="Guid" reference="1.Id" />
+    <field columnName="TenThanh" header="Tên thánh" type="String" reference="1.TenThanh" />
+    <field columnName="HoTenDem" header="Họ tên đệm" type="String" reference="1.HoTenDem" />
+    <field columnName="Ten" header="Tên" type="String" reference="1.Ten" />
+    <field columnName="NgaySinh" header="Ngày sinh" type="Date" reference="1.NgaySinh" />
+    <field columnName="GioiTinh" header="Giới tính" type="Gender" reference="1.GioiTinh" />
+    <field columnName="SoDienThoaiPhuHuynh" header="Số điện thoại phụ huynh" type="Phone" reference="1.SoDienThoaiPhuHuynh" />
+    <field columnName="PhanNganh" header="Phân ngành" type="PhanNganh" reference="2.PhanNganh" />
+    <field columnName="TenLop" header="Tên lớp" type="String" reference="2.TenLop" />
+  </fields>
+</template>

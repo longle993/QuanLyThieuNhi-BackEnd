@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Application.Interfaces;
 using QuanLyThieuNhi.Controllers;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
@@ -130,7 +131,6 @@ public sealed class ExcelTemplateApiTests
                 var query = $"templateId={source.Item2}" + (direction == "Export" && source.Item1 != "GiaoLyVien" ? $"&namHocId={fixture.YearId}" : "");
                 using var response = await fixture.Client.GetAsync($"api/{source.Item1}/{endpoint}?{query}");
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                using var file = new XLWorkbook(new MemoryStream(await response.Content.ReadAsByteArrayAsync()));
                 using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await response.Content.ReadAsByteArrayAsync()));
                 using var custom = zip.GetEntry("docProps/custom.xml")!.Open();
                 var properties = System.Xml.Linq.XDocument.Load(custom).Root!.Elements().ToDictionary(
@@ -156,7 +156,8 @@ public sealed class ExcelTemplateApiTests
         await using var fixture = await Fixture.StartAsync();
         using var template = await fixture.Client.GetAsync("api/GiaoLyVien/import/template?templateId=001");
         Assert.Equal(HttpStatusCode.OK, template.StatusCode);
-        using var book = new XLWorkbook(new MemoryStream(await template.Content.ReadAsByteArrayAsync()));
+        var original = await template.Content.ReadAsByteArrayAsync();
+        using var book = new XLWorkbook(new MemoryStream(original));
         var sheet = book.Worksheet(1);
         var columns = sheet.Row(4).CellsUsed().ToDictionary(cell => cell.GetString(), cell => cell.Address.ColumnNumber);
         sheet.Cell(5, columns["Tên thánh"]).SetValue("Maria");
@@ -164,9 +165,7 @@ public sealed class ExcelTemplateApiTests
         sheet.Cell(5, columns["Tên"]).SetValue("An");
         sheet.Cell(5, columns["Ngày sinh"]).SetValue(new DateTime(1995, 7, 3));
         sheet.Cell(5, columns["Giới tính"]).SetValue("Nữ");
-        using var output = new MemoryStream();
-        book.SaveAs(output);
-        var bytes = output.ToArray();
+        var bytes = ExcelWorkbookEdits.Save(book, original);
         const string route = "api/GiaoLyVien/import?templateId=001";
         using var initial = await Upload(fixture.Client, route, bytes);
         using var replay = await Upload(fixture.Client, route, bytes);
@@ -177,16 +176,104 @@ public sealed class ExcelTemplateApiTests
         Assert.Equal(1, initialReport.RootElement.GetProperty("data").GetProperty("created").GetInt32());
         Assert.Equal(initialReport.RootElement.GetProperty("data").GetRawText(), replayReport.RootElement.GetProperty("data").GetRawText());
 
-        book.CustomProperties.Delete("ExcelTemplateVersion");
-        book.CustomProperties.Add("ExcelTemplateVersion", "0");
-        using var staleOutput = new MemoryStream();
-        book.SaveAs(staleOutput);
-        using var stale = await Upload(fixture.Client, route, staleOutput.ToArray());
+        using var staleWorkbook = new XLWorkbook(new MemoryStream(bytes));
+        var staleFile = ExcelWorkbookEdits.Save(staleWorkbook, bytes, "ExcelTemplateVersion", "0");
+        using var stale = await Upload(fixture.Client, route, staleFile);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         using var staleReport = JsonDocument.Parse(await stale.Content.ReadAsByteArrayAsync());
         Assert.Contains("tải", staleReport.RootElement.GetProperty("errors")[0].GetProperty("message").GetString()!.ToLowerInvariant());
         Assert.Equal(1, await fixture.Db.GiaoLyViens.CountAsync());
         Assert.Equal(1, await fixture.Db.ExcelImportReceipts.CountAsync());
+    }
+
+    [LocalDbExcelFact]
+    public async Task CatalogRevisionOverridesPriorSuccessfulReceipt()
+    {
+        var definitions = new ActiveTestDefinition(TeacherDefinition());
+        await using var fixture = await Fixture.StartAsync(services => services.AddSingleton<IExcelTemplateDefinitions>(definitions));
+        var file = await FilledTeacherWorkbook(fixture.Client);
+        const string route = "api/GiaoLyVien/import?templateId=001";
+        using var first = await Upload(fixture.Client, route, file);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        var newRevision = definitions.Current.Revision with { Version = 2, Hash = new string('B', 64) };
+        definitions.Current = definitions.Current with { Revision = newRevision };
+        await SetTeacherImportRevision(fixture.Db, newRevision);
+        using var replay = await Upload(fixture.Client, route, file);
+        Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
+        using var body = JsonDocument.Parse(await replay.Content.ReadAsByteArrayAsync());
+        Assert.Contains("tải", body.RootElement.GetProperty("errors")[0].GetProperty("message").GetString()!.ToLowerInvariant());
+
+        Assert.Equal(1, await fixture.Db.GiaoLyViens.CountAsync());
+        Assert.Equal(1, await fixture.Db.ExcelImportReceipts.CountAsync());
+    }
+
+    [LocalDbExcelFact]
+    public async Task ReplaceKeepsOmittedEmailButClearsBlankDeclaredPhone()
+    {
+        var original = TeacherDefinition();
+        var newRevision = original.Revision with { Version = 2, Hash = new string('C', 64) };
+        var definitions = new ActiveTestDefinition(original with
+        {
+            Revision = newRevision,
+            Fields = original.Fields.Where(field => field.FieldName != "Email").ToArray()
+        });
+        await using var fixture = await Fixture.StartAsync(services => services.AddSingleton<IExcelTemplateDefinitions>(definitions));
+        await SetTeacherImportRevision(fixture.Db, newRevision);
+        var past = new DateTime(2022, 4, 3);
+        var existing = new GiaoLyVien
+        {
+            TenThanh = "Maria", HoTenDem = "Nguyễn", Ten = "Linh", NgaySinh = new(1995, 7, 3),
+            Email = "old@example.org", SoDienThoai = "0912345678", CreatedAt = past
+        };
+        fixture.Db.GiaoLyViens.Add(existing);
+        await fixture.Db.SaveChangesAsync();
+        fixture.Db.ChangeTracker.Clear();
+
+        var workbook = await FilledTeacherWorkbook(fixture.Client, existing.Id);
+        using var response = await Upload(fixture.Client, "api/GiaoLyVien/import?templateId=001&mode=Replace", workbook);
+        var responseBody = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, responseBody);
+        var result = await fixture.Db.GiaoLyViens.AsNoTracking().SingleAsync();
+        Assert.Equal(existing.Id, result.Id);
+        Assert.Equal("An", result.Ten);
+        Assert.Equal("old@example.org", result.Email);
+        Assert.Equal(string.Empty, result.SoDienThoai);
+        Assert.Equal(past, result.CreatedAt);
+        Assert.True(result.UpdatedAt > past);
+    }
+
+    private static ExcelTemplateDefinition TeacherDefinition() =>
+        (ExcelTemplateDefinition)ExcelTemplateDefinitionTests.GetPackagedDefinition("Import", "GiaoLyVien", "001");
+
+    private static Task<int> SetTeacherImportRevision(AppDbContext db, ExcelTemplateRevision revision) =>
+        db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE ExcelTemplates SET Version = {revision.Version}, Hash = {revision.Hash} WHERE TemplateId = {revision.Key.TemplateId} AND Direction = {(int)revision.Key.Direction} AND Resource = {(int)revision.Key.Resource}");
+
+    private static async Task<byte[]> FilledTeacherWorkbook(HttpClient client, Guid? id = null)
+    {
+        using var template = await client.GetAsync("api/GiaoLyVien/import/template?templateId=001");
+        Assert.Equal(HttpStatusCode.OK, template.StatusCode);
+        var original = await template.Content.ReadAsByteArrayAsync();
+        using var book = new XLWorkbook(new MemoryStream(original));
+        var sheet = book.Worksheet(1);
+        var columns = sheet.Row(4).CellsUsed().ToDictionary(cell => cell.GetString(), cell => cell.Address.ColumnNumber);
+        if (id is not null)
+            sheet.Cell(5, columns["ID"]).SetValue(id.Value.ToString("D"));
+        sheet.Cell(5, columns["Tên thánh"]).SetValue("Maria");
+        sheet.Cell(5, columns["Họ tên đệm"]).SetValue("Nguyễn");
+        sheet.Cell(5, columns["Tên"]).SetValue("An");
+        sheet.Cell(5, columns["Ngày sinh"]).SetValue(new DateTime(1995, 7, 3));
+        sheet.Cell(5, columns["Giới tính"]).SetValue("Nữ");
+        return ExcelWorkbookEdits.Save(book, original);
+    }
+
+    private sealed class ActiveTestDefinition(ExcelTemplateDefinition initial) : IExcelTemplateDefinitions
+    {
+        public ExcelTemplateDefinition Current { get; set; } = initial;
+
+        public ExcelTemplateDefinition Get(ExcelTemplateKey key) =>
+            key == Current.Revision.Key ? Current : throw new InvalidOperationException($"Unexpected template key {key}");
     }
 
     private static byte[] OldWorkbook()
@@ -216,7 +303,7 @@ public sealed class ExcelTemplateApiTests
         public AppDbContext Db => db;
         public Guid YearId => yearId;
 
-        public static async Task<Fixture> StartAsync()
+        public static async Task<Fixture> StartAsync(Action<IServiceCollection>? configureServices = null)
         {
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders();
@@ -235,6 +322,7 @@ public sealed class ExcelTemplateApiTests
                 options.DefaultChallengeScheme = "Test";
                 options.DefaultForbidScheme = "Test";
             }).AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("Test", _ => { });
+            configureServices?.Invoke(builder.Services);
             var host = builder.Build();
             host.UseExceptionHandler();
             host.UseAuthentication();

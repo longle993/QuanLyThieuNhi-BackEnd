@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using QuanLyThieuNhi.Application.Excel;
+using QuanLyThieuNhi.Application.Commands.Excel;
+using QuanLyThieuNhi.Application.Commands.Excel.Import;
 using QuanLyThieuNhi.Application.Exceptions;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
 using QuanLyThieuNhi.Domain.Enums;
@@ -48,8 +49,10 @@ public sealed class ExcelStoreTests
         {
             await using var scope = new AppDbContext(options);
             var store = new ExcelStore(scope, scope);
-            return await store.ImportAsync(new(resource, selectedYear, ExcelMode.Replace, [], true, userId, key),
-                fingerprint, () => rows, CancellationToken.None);
+            var templateId = resource switch { ExcelResource.GiaoLyVien => "001", ExcelResource.ThieuNhi => "002", _ => "003" };
+            var definition = (ExcelTemplateDefinition)ExcelTemplateDefinitionTests.GetPackagedDefinition("Import", resource.ToString(), templateId);
+            return await store.ImportAsync(new(resource, templateId, selectedYear, ExcelMode.Replace, [], true, userId, key),
+                definition, fingerprint, () => rows, CancellationToken.None);
         }
 
         try

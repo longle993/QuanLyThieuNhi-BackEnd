@@ -3,9 +3,11 @@ using System.IO.Compression;
 using System.Net.Mail;
 using System.Xml;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml.CustomProperties;
 using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.VariantTypes;
 using FluentValidation;
-using QuanLyThieuNhi.Application.Excel;
+using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Application.Extensions;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
 using QuanLyThieuNhi.Domain.Enums;
@@ -15,77 +17,53 @@ namespace QuanLyThieuNhi.Infrastructure.Excel;
 public sealed class ClosedXmlWorkbook : IExcelWorkbook
 {
     private const int MaxRows = 2000;
-    private static readonly string[] PersonHeaders = ["ID", "Tên thánh", "Họ tên đệm", "Tên", "Ngày sinh", "Giới tính"];
     private static readonly string[] DateFormats = ["d/M/yyyy", "yyyy-MM-dd"];
 
-    private static string[] Headers(ExcelResource resource) => resource switch
-    {
-        ExcelResource.Lop => ["Phân ngành", "Tên lớp"],
-        ExcelResource.GiaoLyVien => [.. PersonHeaders, "Email", "Số điện thoại"],
-        ExcelResource.ThieuNhi => [.. PersonHeaders, "Số điện thoại phụ huynh", "Phân ngành", "Tên lớp"],
-        _ => throw new ArgumentOutOfRangeException(nameof(resource))
-    };
-
-    public IReadOnlyList<ExcelRow> Read(ExcelResource resource, byte[] content, CancellationToken ct)
+    public IReadOnlyList<ExcelRow> Read(ExcelTemplateDefinition definition, byte[] content, CancellationToken ct)
     {
         try
         {
             using var source = new MemoryStream(content);
             using (var zip = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true))
-            {
-                if (zip.Entries.Count > 128 || zip.Entries.Sum(e => e.Length) > 32L * 1024 * 1024 ||
-                    zip.Entries.Any(e => e.FullName.EndsWith("vbaProject.bin", StringComparison.OrdinalIgnoreCase) ||
-                                         e.FullName.StartsWith("xl/externalLinks/", StringComparison.OrdinalIgnoreCase)))
-                    throw new ValidationException("Tệp Excel quá lớn hoặc có nội dung không được hỗ trợ.");
-                foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith("xl/worksheets/", StringComparison.OrdinalIgnoreCase)
-                    && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
-                {
-                    using var xml = XmlReader.Create(entry.Open(), new XmlReaderSettings { CloseInput = true });
-                    var rowCount = 0;
-                    var cellCount = 0;
-                    var maxCells = (MaxRows + 1) * Headers(resource).Length;
-                    while (xml.Read())
-                    {
-                        if (xml.NodeType != XmlNodeType.Element)
-                            continue;
-                        if ((xml.LocalName == "row" && ++rowCount > MaxRows + 1) ||
-                            (xml.LocalName == "c" && ++cellCount > maxCells))
-                            throw new ValidationException("Tệp Excel vượt quá giới hạn dòng hoặc cột.");
-                    }
-                }
-            }
+                ValidatePackage(zip, ct);
 
             source.Position = 0;
+            var metadata = ReadMetadata(source);
+            source.Position = 0;
             using var book = new XLWorkbook(source);
+            if (metadata is null || Properties(definition.Revision).Any(item =>
+                !metadata.TryGetValue(item.Key, out var actual) || actual != item.Value))
+                throw ExcelTemplateSelection.StaleWorkbook();
+
             if (book.Worksheets.Count != 1)
                 throw new ValidationException("Tệp Excel phải có đúng một trang tính.");
             var sheet = book.Worksheet(1);
-            var headers = Headers(resource);
+            var layout = definition.Layout;
+            var fields = definition.Fields;
             var lastColumn = sheet.LastColumnUsed()?.ColumnNumber() ?? 0;
             var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
-            if (lastColumn != headers.Length || sheet.MergedRanges.Any() ||
-                headers.Where((name, i) =>
-                {
-                    var cell = sheet.Cell(1, i + 1);
-                    return cell.HasFormula || cell.DataType != XLDataType.Text ||
-                           !string.Equals(cell.GetString().Trim().Normalize(), name, StringComparison.OrdinalIgnoreCase);
-                }).Any())
+            if (lastColumn != fields.Count || sheet.MergedRanges.Any() ||
+                fields.Where((field, index) => !MatchesHeader(sheet.Cell(layout.HeaderRow, index + 1), field.Header)).Any())
                 throw new ValidationException("Tiêu đề hoặc cấu trúc cột không đúng mẫu Excel.");
-            if (lastRow > MaxRows + 1)
+            if (lastRow - layout.DataRow + 1 > MaxRows)
                 throw new ValidationException("Tệp Excel chỉ được chứa tối đa 2.000 dòng dữ liệu.");
+            if (sheet.CellsUsed().Any(cell => cell.Address.RowNumber < layout.DataRow &&
+                (cell.HasFormula || (cell.Address.RowNumber != layout.HeaderRow &&
+                !(cell.Address.ColumnNumber == 1 &&
+                    (cell.Address.RowNumber == layout.TitleRow || cell.Address.RowNumber == layout.SubtitleRow))))))
+                throw new ValidationException("Có dữ liệu ngoài vị trí được cấu hình trong mẫu Excel.");
 
             var rows = new List<ExcelRow>();
-            for (var index = 2; index <= lastRow; index++)
+            for (var index = layout.DataRow; index <= lastRow; index++)
             {
                 ct.ThrowIfCancellationRequested();
-                var cells = Enumerable.Range(1, headers.Length).Select(col => sheet.Cell(index, col)).ToArray();
+                var cells = Enumerable.Range(1, fields.Count).Select(column => sheet.Cell(index, column)).ToArray();
                 if (cells.All(cell => cell.IsEmpty()))
                     continue;
+
                 try
                 {
-                    if (cells.Any(cell => cell.HasFormula || cell.DataType == XLDataType.Error))
-                        throw new ValidationException("Dòng chứa công thức hoặc giá trị lỗi Excel.");
-                    rows.Add(Parse(resource, index, cells, headers));
+                    rows.Add(ParseRow(definition, index, cells));
                 }
                 catch (ValidationException ex)
                 {
@@ -105,66 +83,134 @@ public sealed class ClosedXmlWorkbook : IExcelWorkbook
         }
     }
 
-    private static ExcelRow Parse(ExcelResource resource, int index, IXLCell[] cells, string[] headers)
+    private static void ValidatePackage(ZipArchive zip, CancellationToken ct)
     {
-        string Text(int i, int limit, bool required = true)
+        if (zip.Entries.Count > 128 || zip.Entries.Sum(entry => entry.Length) > 32L * 1024 * 1024 ||
+            zip.Entries.Any(entry => entry.FullName.EndsWith("vbaProject.bin", StringComparison.OrdinalIgnoreCase) ||
+                entry.FullName.StartsWith("xl/externalLinks/", StringComparison.OrdinalIgnoreCase)))
+            throw new ValidationException("Tệp Excel quá lớn hoặc có nội dung không được hỗ trợ.");
+
+        foreach (var entry in zip.Entries.Where(entry => entry.FullName.StartsWith("xl/worksheets/", StringComparison.OrdinalIgnoreCase)
+            && entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
         {
-            var cell = cells[i];
-            var value = cell.IsEmpty() ? "" : cell.DataType == XLDataType.Text ? cell.GetString().Trim() :
-                throw new ValidationException($"Cột {headers[i]} phải là văn bản.");
-            if ((required && value.Length == 0) || value.Length > limit || value.Any(char.IsControl))
-                throw new ValidationException($"Cột {headers[i]} không hợp lệ (tối đa {limit} ký tự).");
-            return value;
+            using var xml = CreateReader(entry);
+            var rowCount = 0;
+            var cellCount = 0;
+            while (xml.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (xml.NodeType != XmlNodeType.Element)
+                    continue;
+                if ((xml.LocalName == "row" && ++rowCount > 10_000) ||
+                    (xml.LocalName == "c" && ++cellCount > 240_000))
+                    throw new ValidationException("Tệp Excel vượt quá giới hạn dòng hoặc cột.");
+            }
+        }
+    }
+
+    private static Dictionary<string, string>? ReadMetadata(Stream workbook)
+    {
+        using var document = SpreadsheetDocument.Open(workbook, false);
+        var entries = document.CustomFilePropertiesPart?.Properties?.Elements<CustomDocumentProperty>();
+        if (entries is null)
+            return null;
+
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (entry.Name?.Value is not { } key || entry.GetFirstChild<VTLPWSTR>()?.Text is not { } value)
+                continue;
+            if (!properties.TryAdd(key, value))
+                return null;
+        }
+        return properties;
+    }
+
+    private static XmlReader CreateReader(ZipArchiveEntry entry) =>
+        XmlReader.Create(entry.Open(), new XmlReaderSettings { CloseInput = true, DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+
+    private static Dictionary<string, string> Properties(ExcelTemplateRevision revision) => new(StringComparer.Ordinal)
+    {
+        ["ExcelDirection"] = revision.Key.Direction.ToString(),
+        ["ExcelResource"] = revision.Key.Resource.ToString(),
+        ["ExcelTemplateId"] = revision.Key.TemplateId,
+        ["ExcelTemplateVersion"] = revision.Version.ToString(CultureInfo.InvariantCulture),
+        ["ExcelTemplateHash"] = revision.Hash
+    };
+
+    private static bool MatchesHeader(IXLCell cell, string header) => !cell.HasFormula &&
+        cell.DataType == XLDataType.Text &&
+        string.Equals(cell.GetString().Trim().Normalize(), header.Trim().Normalize(), StringComparison.OrdinalIgnoreCase);
+
+    private static ExcelRow ParseRow(ExcelTemplateDefinition definition, int number, IXLCell[] cells)
+    {
+        var values = new Dictionary<(int, string), object?>();
+        var columns = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        var fields = definition.Fields;
+        for (var i = 0; i < cells.Length; i++)
+        {
+            var field = fields[i];
+            var spec = ExcelFieldRegistry.Get(definition.Sources[field.SourceOrdinal - 1], field.FieldName);
+            var value = ReadCell(cells[i], field, spec);
+            columns.Add(field.ColumnName, value);
+            values.Add((field.SourceOrdinal, field.FieldName), value);
         }
 
-        string Phone(int i)
+        foreach (var field in fields)
+            if (field.Check is { } check && !check(columns))
+                throw new ValidationException($"Cột {field.Header} không đạt điều kiện kiểm tra của mẫu Excel.");
+
+        return ExcelFieldRegistry.CreateRow(definition.Revision.Key.Resource, number, values);
+    }
+
+    private static object? ReadCell(IXLCell cell, ExcelTemplateField field, ExcelFieldRegistry.Field spec)
+    {
+        if (cell.HasFormula || cell.DataType == XLDataType.Error)
+            throw new ValidationException($"Cột {field.Header} chứa công thức hoặc giá trị lỗi Excel.");
+        if (cell.IsEmpty())
         {
-            var value = Text(i, 20, false);
-            if (value.Length > 0 && (!value.Any(char.IsAsciiDigit) ||
-                value.Skip(value[0] == '+' ? 1 : 0).Any(c => !char.IsAsciiDigit(c) && c is not (' ' or '.' or '-' or '(' or ')'))))
-                throw new ValidationException($"Cột {headers[i]} phải là số điện thoại ở dạng văn bản.");
-            return value;
+            if (spec.Required)
+                throw new ValidationException($"Cột {field.Header} không được để trống.");
+            return null;
         }
 
-        Lop Class(int branch, int name) => new()
+        return field.Type switch
         {
-            PhanNganh = ReadEnum<PhanNganh>(cells[branch], headers[branch], value => value.ToDisplayName()),
-            TenLop = Text(name, 50)
+            ExcelFieldType.Guid => ReadGuid(),
+            ExcelFieldType.Date => ReadDate(cell, field.Header),
+            ExcelFieldType.Gender => ReadEnum<Gender>(cell, field.Header, value => value == Gender.Male ? "Nam" : "Nữ"),
+            ExcelFieldType.PhanNganh => ReadEnum<PhanNganh>(cell, field.Header, value => value.ToDisplayName()),
+            ExcelFieldType.Number when cell.DataType == XLDataType.Number &&
+                decimal.TryParse(cell.GetDouble().ToString("G", CultureInfo.InvariantCulture), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out var number) => number,
+            _ => ReadText()
         };
 
-        if (resource == ExcelResource.Lop)
-            return new(index, Class(0, 1));
-
-        var rawId = Text(0, 36, false);
-        Guid? id = null;
-        if (rawId.Length > 0)
+        Guid? ReadGuid()
         {
-            if (!Guid.TryParseExact(rawId, "D", out var parsed) || parsed == Guid.Empty)
-                throw new ValidationException("ID không hợp lệ.");
-            id = parsed;
+            var value = ReadText();
+            if (value.Length == 0)
+                return null;
+            return Guid.TryParseExact(value, "D", out var id) && id != Guid.Empty
+                ? id : throw new ValidationException($"Cột {field.Header} không có ID hợp lệ.");
         }
 
-        Domain.Entities.BaseUserEntity person;
-        Lop? lop = null;
-        if (resource == ExcelResource.GiaoLyVien)
+        string ReadText()
         {
-            var email = Text(6, 254, false);
-            if (email.Length > 0 && (!MailAddress.TryCreate(email, out var address) || address.Address != email))
-                throw new ValidationException("Email không hợp lệ.");
-            person = new GiaoLyVien { Email = email, SoDienThoai = Phone(7) };
+            if (cell.DataType != XLDataType.Text)
+                throw new ValidationException($"Cột {field.Header} phải là văn bản.");
+            var value = cell.GetString().Trim();
+            if ((spec.Required && value.Length == 0) || value.Length > spec.MaxLength || value.Any(char.IsControl))
+                throw new ValidationException($"Cột {field.Header} không hợp lệ (tối đa {spec.MaxLength} ký tự).");
+            if (field.Type == ExcelFieldType.Phone && value.Length > 0 &&
+                (!value.Any(char.IsAsciiDigit) ||
+                    value.Skip(value[0] == '+' ? 1 : 0).Any(c => !char.IsAsciiDigit(c) && c is not (' ' or '.' or '-' or '(' or ')'))))
+                throw new ValidationException($"Cột {field.Header} phải là số điện thoại ở dạng văn bản.");
+            if (field.Type == ExcelFieldType.Email && value.Length > 0 &&
+                (!MailAddress.TryCreate(value, out var address) || address.Address != value))
+                throw new ValidationException($"Cột {field.Header} không có email hợp lệ.");
+            return value;
         }
-        else
-        {
-            person = new ThieuNhi { SoDienThoaiPhuHuynh = Phone(6) };
-            lop = Class(7, 8);
-        }
-
-        person.TenThanh = Text(1, 50);
-        person.HoTenDem = Text(2, 50);
-        person.Ten = Text(3, 50);
-        person.NgaySinh = Date(cells[4]);
-        person.GioiTinh = ReadEnum<Gender>(cells[5], headers[5], value => value == Gender.Male ? "Nam" : "Nữ");
-        return new(index, person, Id: id, Class: lop);
     }
 
     private static T ReadEnum<T>(IXLCell cell, string header, Func<T, string> display) where T : struct, Enum
@@ -183,68 +229,98 @@ public sealed class ClosedXmlWorkbook : IExcelWorkbook
         throw new ValidationException($"Cột {header} không hợp lệ.");
     }
 
-    private static DateOnly Date(IXLCell cell)
+    private static DateOnly ReadDate(IXLCell cell, string header)
     {
         DateOnly date = default;
         if (cell.DataType == XLDataType.DateTime && cell.GetDateTime().TimeOfDay == TimeSpan.Zero)
             date = DateOnly.FromDateTime(cell.GetDateTime());
         else if (cell.DataType == XLDataType.Text)
             DateOnly.TryParseExact(cell.GetString().Trim(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
-
         if (date == default || date > DateOnly.FromDateTime(DateTime.UtcNow))
-            throw new ValidationException("Ngày sinh không hợp lệ. Dùng ngày Excel, dd/MM/yyyy hoặc yyyy-MM-dd.");
+            throw new ValidationException($"Cột {header} không có ngày hợp lệ. Dùng ngày Excel, dd/MM/yyyy hoặc yyyy-MM-dd.");
         return date;
     }
 
-    public byte[] Write(ExcelResource resource, IReadOnlyList<ExcelRow> rows, CancellationToken ct)
+    public byte[] Write(ExcelTemplateDefinition definition, IReadOnlyList<ExcelRow> rows, CancellationToken ct)
     {
         using var book = new XLWorkbook();
         var sheet = book.AddWorksheet("Dữ liệu");
-        var headers = Headers(resource);
-        for (var i = 0; i < headers.Length; i++)
+        var layout = definition.Layout;
+        sheet.Style.Font.FontName = layout.FontName;
+        sheet.Style.Font.FontSize = layout.FontSize;
+        sheet.Cell(layout.TitleRow, 1).SetValue(definition.Title).Style.Font.Bold = true;
+        sheet.Cell(layout.SubtitleRow, 1).SetValue(definition.Subtitle);
+        var fields = definition.Fields;
+        for (var i = 0; i < fields.Count; i++)
         {
-            sheet.Cell(1, i + 1).SetValue(headers[i]);
-            sheet.Column(i + 1).Width = i == 0 && resource != ExcelResource.Lop ? 39 : 25;
-            if (headers[i] is "ID" or "Số điện thoại" or "Số điện thoại phụ huynh")
-                sheet.Column(i + 1).Style.NumberFormat.Format = "@";
+            var field = fields[i];
+            sheet.Cell(layout.HeaderRow, i + 1).SetValue(field.Header);
+            var column = sheet.Column(i + 1);
+            column.Width = field.Type == ExcelFieldType.Guid ? 39 : 25;
+            if (field.Type is ExcelFieldType.Guid or ExcelFieldType.Phone)
+                column.Style.NumberFormat.Format = "@";
         }
-        sheet.Range(1, 1, 1, headers.Length).Style.Font.Bold = true;
-        sheet.SheetView.FreezeRows(1);
+        sheet.Range(layout.HeaderRow, 1, layout.HeaderRow, fields.Count).Style.Font.Bold = true;
+        sheet.SheetView.FreezeRows(layout.HeaderRow);
+
         for (var i = 0; i < rows.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             var row = rows[i];
-            var output = sheet.Row(i + 2);
-            if (row.Entity is Lop lop)
+            for (var col = 0; col < fields.Count; col++)
             {
-                output.Cell(1).SetValue(lop.PhanNganh.ToDisplayName());
-                output.Cell(2).SetValue(lop.TenLop);
-                continue;
-            }
-
-            var person = (Domain.Entities.BaseUserEntity)row.Entity;
-            output.Cell(1).SetValue(person.Id.ToString("D"));
-            output.Cell(2).SetValue(person.TenThanh);
-            output.Cell(3).SetValue(person.HoTenDem);
-            output.Cell(4).SetValue(person.Ten);
-            output.Cell(5).SetValue(person.NgaySinh.ToDateTime(TimeOnly.MinValue));
-            output.Cell(5).Style.DateFormat.Format = "dd/MM/yyyy";
-            output.Cell(6).SetValue(person.GioiTinh == Gender.Male ? "Nam" : "Nữ");
-            if (person is GiaoLyVien glv)
-            {
-                output.Cell(7).SetValue(glv.Email);
-                output.Cell(8).SetValue(glv.SoDienThoai);
-            }
-            else
-            {
-                output.Cell(7).SetValue(((ThieuNhi)person).SoDienThoaiPhuHuynh);
-                output.Cell(8).SetValue(row.Class!.PhanNganh.ToDisplayName());
-                output.Cell(9).SetValue(row.Class.TenLop);
+                var field = fields[col];
+                var spec = ExcelFieldRegistry.Get(definition.Sources[field.SourceOrdinal - 1], field.FieldName);
+                var entity = field.SourceOrdinal == 1 ? row.Entity : row.Class!;
+                var output = sheet.Cell(i + layout.DataRow, col + 1);
+                switch (spec.Read(entity))
+                {
+                    case Guid id:
+                        output.SetValue(id.ToString("D"));
+                        break;
+                    case DateOnly date:
+                        output.SetValue(date.ToDateTime(TimeOnly.MinValue)).Style.DateFormat.Format = "dd/MM/yyyy";
+                        break;
+                    case Gender gender:
+                        output.SetValue(gender == Gender.Male ? "Nam" : "Nữ");
+                        break;
+                    case PhanNganh branch:
+                        output.SetValue(branch.ToDisplayName());
+                        break;
+                    case decimal number:
+                        output.SetValue((double)number);
+                        break;
+                    case string value:
+                        output.SetValue(value);
+                        break;
+                }
             }
         }
 
         using var target = new MemoryStream();
         book.SaveAs(target);
+        target.Position = 0;
+        WriteMetadata(target, definition.Revision);
         return target.ToArray();
+    }
+
+    private static void WriteMetadata(Stream workbook, ExcelTemplateRevision revision)
+    {
+        using var document = SpreadsheetDocument.Open(workbook, true);
+        var part = document.AddCustomFilePropertiesPart();
+        var properties = new Properties();
+        var id = 2;
+        foreach (var (key, value) in Properties(revision))
+        {
+            // Keep numeric-looking identifiers such as 001 as strings in the package.
+            properties.AppendChild(new CustomDocumentProperty(new VTLPWSTR(value))
+            {
+                FormatId = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}",
+                PropertyId = id++,
+                Name = key
+            });
+        }
+        part.Properties = properties;
+        properties.Save();
     }
 }

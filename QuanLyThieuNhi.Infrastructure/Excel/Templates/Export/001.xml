@@ -1,0 +1,18 @@
+<template id="001" version="1" resource="GiaoLyVien">
+  <parent form="BaseTemplate" />
+  <tables>
+    <table index="1" name="GiaoLyVien" />
+  </tables>
+  <title>Danh sách giáo lý viên</title>
+  <subtitle>Dữ liệu xuất từ hệ thống quản lý thiếu nhi.</subtitle>
+  <fields>
+    <field columnName="Id" header="ID" type="Guid" reference="1.Id" />
+    <field columnName="TenThanh" header="Tên thánh" type="String" reference="1.TenThanh" />
+    <field columnName="HoTenDem" header="Họ tên đệm" type="String" reference="1.HoTenDem" />
+    <field columnName="Ten" header="Tên" type="String" reference="1.Ten" />
+    <field columnName="NgaySinh" header="Ngày sinh" type="Date" reference="1.NgaySinh" />
+    <field columnName="GioiTinh" header="Giới tính" type="Gender" reference="1.GioiTinh" />
+    <field columnName="Email" header="Email" type="Email" reference="1.Email" />
+    <field columnName="SoDienThoai" header="Số điện thoại" type="Phone" reference="1.SoDienThoai" />
+  </fields>
+</template>

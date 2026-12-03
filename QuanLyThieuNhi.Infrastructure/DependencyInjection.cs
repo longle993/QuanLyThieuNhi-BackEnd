@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
-using QuanLyThieuNhi.Application.Excel;
+using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Infrastructure.Excel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,6 +15,7 @@ namespace QuanLyThieuNhi.Infrastructure
         {
             services.AddPersistence(configuration);
             services.AddSingleton<IExcelWorkbook, ClosedXmlWorkbook>();
+            services.AddSingleton<IExcelTemplateDefinitions>(_ => XmlExcelTemplateDefinitions.LoadPackaged());
             services.AddAuthorization();
             services.Replace(ServiceDescriptor.Singleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>());
             services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();

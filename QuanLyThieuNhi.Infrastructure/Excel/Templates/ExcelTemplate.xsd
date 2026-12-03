@@ -1,0 +1,56 @@
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="baseTemplate">
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:string" use="required" fixed="BaseTemplate" />
+      <xs:attribute name="fontName" type="xs:string" use="required" />
+      <xs:attribute name="fontSize" type="xs:decimal" use="required" />
+      <xs:attribute name="titleRow" type="xs:positiveInteger" use="required" />
+      <xs:attribute name="subtitleRow" type="xs:positiveInteger" use="required" />
+      <xs:attribute name="headerRow" type="xs:positiveInteger" use="required" />
+      <xs:attribute name="dataRow" type="xs:positiveInteger" use="required" />
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="template">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="parent">
+          <xs:complexType>
+            <xs:attribute name="form" type="xs:string" use="required" fixed="BaseTemplate" />
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="tables">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="table" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="index" type="xs:positiveInteger" use="required" />
+                  <xs:attribute name="name" type="xs:string" use="required" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="title" type="xs:string" />
+        <xs:element name="subtitle" type="xs:string" />
+        <xs:element name="fields">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="field" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="columnName" type="xs:NCName" use="required" />
+                  <xs:attribute name="header" type="xs:string" use="required" />
+                  <xs:attribute name="type" type="xs:string" use="required" />
+                  <xs:attribute name="reference" type="xs:string" use="required" />
+                  <xs:attribute name="check" type="xs:string" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="id" type="xs:string" use="required" />
+      <xs:attribute name="version" type="xs:positiveInteger" use="required" />
+      <xs:attribute name="resource" type="xs:string" use="required" />
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

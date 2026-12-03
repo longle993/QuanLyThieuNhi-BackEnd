@@ -1,7 +1,7 @@
 using QuanLyThieuNhi.Domain.Entities;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
 
-namespace QuanLyThieuNhi.Application.Excel;
+namespace QuanLyThieuNhi.Application.Commands.Excel.Import;
 
 public static class ImportPlanner
 {

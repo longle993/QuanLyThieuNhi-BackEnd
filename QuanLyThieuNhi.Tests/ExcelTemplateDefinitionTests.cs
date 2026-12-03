@@ -5,7 +5,9 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Xml.Linq;
 using ClosedXML.Excel;
+using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Application.Exceptions;
+using QuanLyThieuNhi.Domain.Entities.UserEntities;
 using QuanLyThieuNhi.Infrastructure.Excel;
 using Xunit;
 
@@ -110,7 +112,8 @@ public sealed class ExcelTemplateDefinitionTests
             root.Element("subtitle")!.Value = "Phụ đề B";
         });
         var definition = Load(layout, ("Import", "Lop", "003", xml)).Get("Import", "Lop", "003");
-        using var book = Open(Write(definition));
+        var template = Write(definition);
+        using var book = Open(template);
         var sheet = book.Worksheet(1);
         Assert.Equal("Mẫu A", sheet.Cell(2, 1).GetString());
         Assert.Equal("Phụ đề B", sheet.Cell(3, 1).GetString());
@@ -123,7 +126,7 @@ public sealed class ExcelTemplateDefinitionTests
             ["ExcelDirection"] = "Import", ["ExcelResource"] = "Lop", ["ExcelTemplateId"] = "003",
             ["ExcelTemplateVersion"] = "1", ["ExcelTemplateHash"] = Hash(definition)
         };
-        using var zip = new ZipArchive(new MemoryStream(Save(book)));
+        using var zip = new ZipArchive(new MemoryStream(template));
         using var properties = zip.GetEntry("docProps/custom.xml")!.Open();
         var actual = XDocument.Load(properties).Root!.Elements().ToDictionary(
             property => (string)property.Attribute("name")!, property => property.Value);
@@ -142,16 +145,13 @@ public sealed class ExcelTemplateDefinitionTests
     {
         var definition = Load(Packaged(".BaseTemplate.xml"), ("Import", "Lop", "003", Packaged(".Import.003.xml")))
             .Get("Import", "Lop", "003");
-        using var book = property is null ? new XLWorkbook() : Open(Write(definition));
+        var template = Write(definition);
+        using var book = property is null ? new XLWorkbook() : Open(template);
         if (property is null)
             book.AddWorksheet().Cell(1, 1).SetValue("Bảng mẫu cũ");
-        else
-        {
-            book.CustomProperties.Delete(property);
-            book.CustomProperties.Add(property, "unexpected");
-        }
+        var file = property is null ? Save(book) : ExcelWorkbookEdits.Save(book, template, property, "unexpected");
 
-        var error = Assert.Throws<ResourceConflictException>(() => Read(definition, Save(book)));
+        var error = Assert.Throws<ResourceConflictException>(() => Read(definition, file));
         Assert.Contains("tải", error.Message.ToLowerInvariant());
     }
 
@@ -167,15 +167,18 @@ public sealed class ExcelTemplateDefinitionTests
             fields.AddFirst(name);
         });
         var definition = Load(Packaged(".BaseTemplate.xml"), ("Import", "Lop", "003", xml)).Get("Import", "Lop", "003");
-        using var book = Open(Write(definition));
+        var template = Write(definition);
+        using var book = Open(template);
         var sheet = book.Worksheet(1);
         sheet.Cell(5, 1).SetValue("Mẫu cấm");
         sheet.Cell(5, 2).SetValue("Ấu Nhi");
-        var row = Assert.Single(Read(definition, Save(book)));
+        var badFile = ExcelWorkbookEdits.Save(book, template);
+        var row = Assert.Single(Read(definition, badFile));
         Assert.Equal(5, Prop<int>(row, "Number"));
         Assert.Contains("Tên lớp", Prop<string>(row, "Error"));
-        sheet.Cell(5, 1).SetValue("Lớp hợp lệ");
-        var goodRow = Assert.Single(Read(definition, Save(book)));
+        using var corrected = Open(badFile);
+        corrected.Worksheet(1).Cell(5, 1).SetValue("Lớp hợp lệ");
+        var goodRow = Assert.Single(Read(definition, ExcelWorkbookEdits.Save(corrected, badFile)));
         Assert.Equal("Lớp hợp lệ", Prop<string>(Prop<object>(goodRow, "Entity"), "TenLop"));
     }
 
@@ -186,7 +189,8 @@ public sealed class ExcelTemplateDefinitionTests
             .Single(field => (string?)field.Attribute("reference") == "1.Email").Remove());
         var definition = Load(Packaged(".BaseTemplate.xml"), ("Import", "GiaoLyVien", "001", xml))
             .Get("Import", "GiaoLyVien", "001");
-        using var book = Open(Write(definition));
+        var template = Write(definition);
+        using var book = Open(template);
         var sheet = book.Worksheet(1);
         var columns = sheet.Row(4).CellsUsed().ToDictionary(cell => cell.GetString(), cell => cell.Address.ColumnNumber);
         sheet.Cell(5, columns["Tên thánh"]).SetValue("Maria");
@@ -195,12 +199,34 @@ public sealed class ExcelTemplateDefinitionTests
         sheet.Cell(5, columns["Ngày sinh"]).SetValue(new DateTime(1995, 7, 3));
         sheet.Cell(5, columns["Giới tính"]).SetValue("Nữ");
 
-        var row = Assert.Single(Read(definition, Save(book)));
+        var row = Assert.Single(Read(definition, ExcelWorkbookEdits.Save(book, template)));
         var presentFields = ((IEnumerable)Prop<object>(row, "PresentFields")).Cast<object>()
             .Select(field => field.ToString()).ToArray();
         Assert.DoesNotContain(presentFields, name => name?.EndsWith("Email", StringComparison.Ordinal) == true);
         Assert.Contains(presentFields, name => name?.EndsWith("SoDienThoai", StringComparison.Ordinal) == true);
     }
+
+    [Fact]
+    public void WritesActualValuesFromTwoSameNamedSources()
+    {
+        var xml = Change(Packaged(".Export.002.xml"), root => root.Element("fields")!.ReplaceNodes(
+            new XElement("field", new XAttribute("columnName", "FirstId"), new XAttribute("header", "Hồ sơ"),
+                new XAttribute("type", "Guid"), new XAttribute("reference", "1.Id")),
+            new XElement("field", new XAttribute("columnName", "SecondId"), new XAttribute("header", "Lớp"),
+                new XAttribute("type", "Guid"), new XAttribute("reference", "2.Id"))));
+        var definition = (ExcelTemplateDefinition)Load(Packaged(".BaseTemplate.xml"), ("Export", "ThieuNhi", "002", xml))
+            .Get("Export", "ThieuNhi", "002");
+        var child = new ThieuNhi();
+        var lop = new Lop();
+        var file = new ClosedXmlWorkbook().Write(definition, [new ExcelRow(5, child, Class: lop)], CancellationToken.None);
+        using var book = Open(file);
+        Assert.Equal(child.Id.ToString("D"), book.Worksheet(1).Cell(5, 1).GetString());
+        Assert.Equal(lop.Id.ToString("D"), book.Worksheet(1).Cell(5, 2).GetString());
+    }
+
+    internal static object GetPackagedDefinition(string direction, string resource, string id) =>
+        Load(Packaged(".BaseTemplate.xml"), (direction, resource, id, Packaged($".{direction}.{id}.xml")))
+            .Get(direction, resource, id);
 
     private static Type Infrastructure(string name) => typeof(ClosedXmlWorkbook).Assembly
         .GetType($"QuanLyThieuNhi.Infrastructure.Excel.{name}") ?? throw new Xunit.Sdk.XunitException($"Thiếu lớp {name}.");
