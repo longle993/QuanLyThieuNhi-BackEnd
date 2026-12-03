@@ -35,8 +35,9 @@ public sealed class CheckInAndroidAuthTests
         Assert.True(initial.GetProperty("expiresAtUtc").GetDateTimeOffset() > DateTimeOffset.UtcNow);
         Assert.Equal(fixture.AdminId.ToString("D"), initial.GetProperty("user").GetProperty("id").GetString());
         Assert.Equal(CheckInApiFixture.Email, initial.GetProperty("user").GetProperty("email").GetString());
-        Assert.All(initial.GetProperty("user").GetProperty("permissions").EnumerateArray(),
-            value => Assert.Equal(JsonValueKind.String, value.ValueKind));
+        var permissions = initial.GetProperty("user").GetProperty("permissions").GetString();
+        Assert.True(long.TryParse(permissions, out var mask));
+        Assert.NotEqual(0, mask & (1L << 11));
 
         var requests = await Task.WhenAll(fixture.RefreshAsync(key), fixture.RefreshAsync(key));
         try
