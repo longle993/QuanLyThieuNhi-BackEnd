@@ -11,7 +11,7 @@ internal static class AttendanceConfiguration
         model.Entity<AttendanceSession>(entity =>
         {
             entity.Property(x => x.ClassName).HasMaxLength(50);
-            entity.HasIndex(x => new { x.ClassId, x.OpensAtUtc, x.ClosesAtUtc }).IsUnique();
+            entity.HasIndex(x => new { x.ClassId, x.OpensAtUtc, x.ClosesAtUtc }).IsUnique().HasFilter("[Cancelled] = 0");
             entity.HasIndex(x => new { x.YearId, x.Date });
             entity.ToTable(table => table.HasCheckConstraint("CK_AttendanceSessions_Window", "[OpensAtUtc] < [ClosesAtUtc]"));
         });

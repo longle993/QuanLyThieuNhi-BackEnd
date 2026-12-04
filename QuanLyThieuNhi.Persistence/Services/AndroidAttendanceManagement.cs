@@ -49,9 +49,10 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await AttendanceTransactions.LockAsync(db, $"attendance-session:{id:D}", ct);
         var session = await GetEntityAsync(id, ct);
-        if (!session.Cancelled)
+        if (!session.Cancelled || !session.ManuallyCancelled)
         {
             session.Cancelled = true;
+            session.ManuallyCancelled = true;
             Touch(session);
             await db.SaveChangesAsync(ct);
         }
@@ -60,7 +61,10 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
 
     public async Task SyncAsync(Guid id, CancellationToken ct)
     {
+        var classId = await db.AttendanceSessions.Where(x => x.Id == id).Select(x => (Guid?)x.ClassId)
+            .SingleOrDefaultAsync(ct) ?? throw NotFound();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await AttendanceTransactions.LockAsync(db, $"attendance-class:{classId:D}", ct);
         await AttendanceTransactions.LockAsync(db, $"attendance-session:{id:D}", ct);
         var session = await GetEntityAsync(id, ct);
         if (session.Cancelled || clock.GetUtcNow() >= session.OpensAtUtc ||
@@ -114,10 +118,13 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
             throw AssignmentNotFound();
     }
 
-    private async Task SnapshotAsync(AttendanceSession session, CancellationToken ct)
+    internal async Task SnapshotAsync(AttendanceSession session, CancellationToken ct) =>
+        db.AttendanceRoster.AddRange(await BuildRosterAsync(session, ct));
+
+    internal async Task<IReadOnlyList<AttendanceRosterEntry>> BuildRosterAsync(AttendanceSession session, CancellationToken ct)
     {
-        var children = await db.GhiDanhs.AsNoTracking().Where(x => x.NamHocId == session.YearId && x.LopId == session.ClassId &&
-            x.Status == UserStatus.Active && x.ThieuNhi.Status == UserStatus.Active).Select(x => x.ThieuNhi).ToListAsync(ct);
+        var children = await AttendanceEnrollmentResolver.StudentsForClass(db, session.YearId, session.ClassId, session.Date)
+            .ToListAsync(ct);
         var teachers = await (
             from assignment in db.CatechistAssignments.AsNoTracking()
             join teacher in db.GiaoLyViens.AsNoTracking() on assignment.CatechistId equals teacher.Id
@@ -126,8 +133,8 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
                 teacher.Status == UserStatus.Active
             select teacher).Distinct().ToListAsync(ct);
 
-        db.AttendanceRoster.AddRange(children.Select(x => Entry(x, AttendancePersonType.Student)));
-        db.AttendanceRoster.AddRange(teachers.Select(x => Entry(x, AttendancePersonType.Catechist)));
+        return children.Select(x => Entry(x, AttendancePersonType.Student))
+            .Concat(teachers.Select(x => Entry(x, AttendancePersonType.Catechist))).ToArray();
 
         AttendanceRosterEntry Entry(Domain.Entities.BaseUserEntity person, AttendancePersonType type) => new()
         {

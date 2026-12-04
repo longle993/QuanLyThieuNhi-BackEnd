@@ -13,6 +13,8 @@ namespace QuanLyThieuNhi.Domain.Constants.Authorization
         public const string Approve = "APPROVE";
         public const string Import = "IMPORT";
         public const string ManageView = "MANAGE_VIEW";
+        public const string Correct = "CORRECT";
+        public const string Transfer = "TRANSFER";
         public const string CheckIn = "CHECK_IN";
         public const string CheckInCatechist = "CHECK_IN_CATECHIST";
         public const string Export = "EXPORT";

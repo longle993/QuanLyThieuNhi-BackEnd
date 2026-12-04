@@ -41,6 +41,10 @@ namespace QuanLyThieuNhi.Persistence
         public DbSet<PersonQrCode> PersonQrCodes => Set<PersonQrCode>();
 
 
+        public DbSet<AttendanceEnrollmentPeriod> AttendanceEnrollmentPeriods => Set<AttendanceEnrollmentPeriod>();
+        public DbSet<AttendanceCorrectionAudit> AttendanceCorrectionAudits => Set<AttendanceCorrectionAudit>();
+        public DbSet<WeeklyAttendanceSlot> WeeklyAttendanceSlots => Set<WeeklyAttendanceSlot>();
+        public DbSet<WeeklyAttendanceException> WeeklyAttendanceExceptions => Set<WeeklyAttendanceException>();
         public DbSet<AttendanceSession> AttendanceSessions => Set<AttendanceSession>();
         public DbSet<CatechistAssignment> CatechistAssignments => Set<CatechistAssignment>();
         public DbSet<AttendanceRosterEntry> AttendanceRoster => Set<AttendanceRosterEntry>();
@@ -143,6 +147,7 @@ namespace QuanLyThieuNhi.Persistence
         {
             base.OnModelCreating(modelBuilder);
             modelBuilder.ConfigureAttendance();
+            modelBuilder.ConfigureCheckInOps();
             modelBuilder.Entity<AndroidAuthSession>(session =>
             {
                 session.Property(x => x.RefreshHash).HasMaxLength(64).IsUnicode(false);

@@ -26,6 +26,8 @@ public static class AuthorizationSeeder
             (ActionIds.Import, "Nhập"),
             (ActionIds.Export, "Xuất"),
             (ActionIds.CheckIn, "Điểm danh"),
+            (ActionIds.Correct, "Chỉnh điểm danh"),
+            (ActionIds.Transfer, "Chuyển lớp"),
             (ActionIds.ManageView, "Xem quản trị"),
             (ActionIds.CheckInCatechist, "Điểm danh giáo lý viên")
         };
@@ -74,13 +76,16 @@ public static class AuthorizationSeeder
             (FunctionIds.LichDiemDanh, ActionIds.Delete),
             (FunctionIds.BuoiDiemDanh, ActionIds.View),
             (FunctionIds.BuoiDiemDanh, ActionIds.CheckIn),
+            (FunctionIds.BuoiDiemDanh, ActionIds.Correct),
             (FunctionIds.BuoiDiemDanh, ActionIds.CheckInCatechist),
             (FunctionIds.BuoiDiemDanh, ActionIds.ManageView),
             (FunctionIds.BuoiDiemDanh, ActionIds.Create),
             (FunctionIds.BuoiDiemDanh, ActionIds.Update),
             (FunctionIds.PhanCongGiaoLyVien, ActionIds.View),
             (FunctionIds.PhanCongGiaoLyVien, ActionIds.Create),
-            (FunctionIds.PhanCongGiaoLyVien, ActionIds.Delete)
+            (FunctionIds.PhanCongGiaoLyVien, ActionIds.Delete),
+            (FunctionIds.PhanCongGiaoLyVien, ActionIds.Update),
+            (FunctionIds.GhiDanh, ActionIds.Transfer)
         };
 
         var actionIds = await context.Actions.Select(action => action.Id).ToHashSetAsync(ct);

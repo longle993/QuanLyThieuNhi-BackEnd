@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuanLyThieuNhi.Application.Commands.Android;
+using QuanLyThieuNhi.Application.Commands.CheckInOps;
 using QuanLyThieuNhi.Application.Queries.Android;
 using QuanLyThieuNhi.Application.Commands.Excel;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,7 +38,12 @@ namespace QuanLyThieuNhi.Persistence
             services.AddScoped<AttendanceScope>();
             services.AddScoped<AndroidAttendanceQueries>();
             services.AddScoped<IAndroidAttendanceQueries>(provider => provider.GetRequiredService<AndroidAttendanceQueries>());
-            services.AddScoped<IManageAndroidAttendance, AndroidAttendanceManagement>();
+            services.AddScoped<AndroidAttendanceManagement>();
+            services.AddScoped<IManageAndroidAttendance>(provider => provider.GetRequiredService<AndroidAttendanceManagement>());
+            services.AddScoped<CheckInOpsScope>();
+            services.AddScoped<IOpsCalendar, CheckInOpsCalendar>();
+            services.AddScoped<IOpsPeople, CheckInOpsPeople>();
+            services.AddScoped<IOpsCorrections, CheckInOpsCorrections>();
             services.AddScoped<IAndroidCheckIn, AndroidCheckInService>();
             services.AddScoped<LegacyCredentialImporter>();
             services.AddScoped<IdentitySeeder>();

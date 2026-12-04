@@ -147,6 +147,88 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.ToTable("AttendanceAudits");
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceCorrectionAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AfterJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BeforeJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PersonType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordId");
+
+                    b.HasIndex("SessionId", "CreatedAtUtc");
+
+                    b.ToTable("AttendanceCorrectionAudits");
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceEnrollmentPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("UntilDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("YearId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("YearId", "ClassId", "FromDate");
+
+                    b.HasIndex("YearId", "StudentId", "FromDate")
+                        .IsUnique();
+
+                    b.ToTable("AttendanceEnrollmentPeriods", t =>
+                        {
+                            t.HasCheckConstraint("CK_AttendanceEnrollmentPeriods_Range", "[UntilDate] IS NULL OR [FromDate] < [UntilDate]");
+                        });
+                });
+
             modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceReceipt", b =>
                 {
                     b.Property<Guid>("ActorId")
@@ -178,17 +260,29 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("CheckedInAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("CheckedOutAtUtc")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<Guid>("PersonId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("PersonType")
                         .HasColumnType("int");
 
+                    b.Property<bool>("Present")
+                        .HasColumnType("bit");
+
                     b.Property<DateTimeOffset>("RecordedAtUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("SessionId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("Version")
                         .HasColumnType("uniqueidentifier");
@@ -198,7 +292,10 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.HasIndex("SessionId", "PersonType", "PersonId")
                         .IsUnique();
 
-                    b.ToTable("AttendanceRecords");
+                    b.ToTable("AttendanceRecords", t =>
+                        {
+                            t.HasCheckConstraint("CK_AttendanceRecords_CheckTimes", "([Present] = 1 AND [CheckedInAtUtc] IS NOT NULL AND ([CheckedOutAtUtc] IS NULL OR [CheckedOutAtUtc] >= [CheckedInAtUtc])) OR ([Present] = 0 AND [CheckedInAtUtc] IS NULL AND [CheckedOutAtUtc] IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRosterEntry", b =>
@@ -264,6 +361,12 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<bool>("ManuallyCancelled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("OccurrenceDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTimeOffset>("OpensAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -276,18 +379,28 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.Property<Guid>("Version")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("WeeklySlotId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("YearId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("WeeklySlotId", "OccurrenceDate")
+                        .IsUnique()
+                        .HasFilter("[WeeklySlotId] IS NOT NULL AND [OccurrenceDate] IS NOT NULL");
+
                     b.HasIndex("YearId", "Date");
 
                     b.HasIndex("ClassId", "OpensAtUtc", "ClosesAtUtc")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Cancelled] = 0");
 
                     b.ToTable("AttendanceSessions", t =>
                         {
+                            t.HasCheckConstraint("CK_AttendanceSessions_Occurrence", "([WeeklySlotId] IS NULL AND [OccurrenceDate] IS NULL) OR ([WeeklySlotId] IS NOT NULL AND [OccurrenceDate] IS NOT NULL AND [OccurrenceDate] = [Date])");
+
                             t.HasCheckConstraint("CK_AttendanceSessions_Window", "[OpensAtUtc] < [ClosesAtUtc]");
                         });
                 });
@@ -345,6 +458,86 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.HasKey("TokenHash");
 
                     b.ToTable("LegacyCheckInCredentials");
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.WeeklyAttendanceException", b =>
+                {
+                    b.Property<Guid>("SlotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("Cancelled")
+                        .HasColumnType("bit");
+
+                    b.Property<bool?>("CatechistAttendanceEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<TimeOnly?>("ClosesAt")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly?>("OpensAt")
+                        .HasColumnType("time");
+
+                    b.Property<bool?>("StudentAttendanceEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("SlotId", "Date");
+
+                    b.ToTable("WeeklyAttendanceExceptions");
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.WeeklyAttendanceSlot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("CatechistAttendanceEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<TimeOnly>("ClosesAt")
+                        .HasColumnType("time");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly>("OpensAt")
+                        .HasColumnType("time");
+
+                    b.Property<bool>("StudentAttendanceEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("UntilDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("YearId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("YearId", "ClassId", "DayOfWeek", "FromDate");
+
+                    b.ToTable("WeeklyAttendanceSlots", t =>
+                        {
+                            t.HasCheckConstraint("CK_WeeklyAttendanceSlots_Ranges", "[OpensAt] < [ClosesAt] AND ([UntilDate] IS NULL OR [FromDate] < [UntilDate]) AND [DayOfWeek] BETWEEN 0 AND 6");
+                        });
                 });
 
             modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Authorization.ActionInFunction", b =>
@@ -1007,6 +1200,15 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceCorrectionAudit", b =>
+                {
+                    b.HasOne("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRecord", b =>
                 {
                     b.HasOne("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceRosterEntry", null)
@@ -1021,6 +1223,23 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.HasOne("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceSession", null)
                         .WithMany()
                         .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.AttendanceSession", b =>
+                {
+                    b.HasOne("QuanLyThieuNhi.Domain.Entities.Attendance.WeeklyAttendanceSlot", null)
+                        .WithMany()
+                        .HasForeignKey("WeeklySlotId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Attendance.WeeklyAttendanceException", b =>
+                {
+                    b.HasOne("QuanLyThieuNhi.Domain.Entities.Attendance.WeeklyAttendanceSlot", null)
+                        .WithMany()
+                        .HasForeignKey("SlotId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

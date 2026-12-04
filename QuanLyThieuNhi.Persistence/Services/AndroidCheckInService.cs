@@ -56,7 +56,8 @@ internal sealed class AndroidCheckInService(AppDbContext db, AndroidAttendanceQu
         {
             record = new AttendanceRecord
             {
-                SessionId = session.Id, PersonType = request.PersonType, PersonId = personId, RecordedAtUtc = now
+                SessionId = session.Id, PersonType = request.PersonType, PersonId = personId, RecordedAtUtc = now,
+                CheckedInAtUtc = now, UpdatedAtUtc = now
             };
             db.AttendanceRecords.Add(record);
             session.Version = Guid.NewGuid();
@@ -72,7 +73,7 @@ internal sealed class AndroidCheckInService(AppDbContext db, AndroidAttendanceQu
 
         var result = new AndroidCheckInResult(created ? "Created" : "AlreadyCheckedIn", record!.Id, personId,
             $"{person.SaintName} {person.FullName}".Trim(),
-            person.Code, true, record.RecordedAtUtc, record.Version, request.PersonType.ToString());
+            person.Code, record.Present, record.CheckedInAtUtc ?? record.RecordedAtUtc, record.Version, request.PersonType.ToString());
         db.AttendanceReceipts.Add(new AttendanceReceipt
         {
             ActorId = request.ActorId, RequestKeyHash = key, Fingerprint = fingerprint, ResultJson = JsonSerializer.Serialize(result)

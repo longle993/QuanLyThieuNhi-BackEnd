@@ -14,6 +14,9 @@ public sealed class AttendanceSession
     public bool StudentAttendanceEnabled { get; set; }
     public bool CatechistAttendanceEnabled { get; set; }
     public bool Cancelled { get; set; }
+    public bool ManuallyCancelled { get; set; }
+    public Guid? WeeklySlotId { get; set; }
+    public DateOnly? OccurrenceDate { get; set; }
     public Guid Version { get; set; } = Guid.NewGuid();
     public DateTimeOffset UpdatedAt { get; set; }
 }
@@ -47,6 +50,10 @@ public sealed class AttendanceRecord
     public AttendancePersonType PersonType { get; set; }
     public Guid PersonId { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
+    public bool Present { get; set; } = true;
+    public DateTimeOffset? CheckedInAtUtc { get; set; }
+    public DateTimeOffset? CheckedOutAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
     public Guid Version { get; set; } = Guid.NewGuid();
 }
 

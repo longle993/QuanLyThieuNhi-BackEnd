@@ -9,6 +9,7 @@ using QuanLyThieuNhi.Middleware;
 using QuanLyThieuNhi.Persistence;
 using QuanLyThieuNhi.Persistence.Identity;
 using QuanLyThieuNhi.Persistence.Seed;
+using QuanLyThieuNhi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,12 +17,21 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.InstallServicesInAssembly(builder.Configuration);
 builder.Services.AddGiaoLyVienAuthorization();
 AndroidBearer.Register(builder.Services);
+builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
+builder.Services.AddScoped<CheckInOpsAccess>();
+builder.Services.AddScoped<CheckInOpsAntiforgery>();
+builder.Services.AddScoped<CheckInScheduleTick>();
+if (builder.Configuration.GetValue<bool>("CheckInSchedule:Enabled"))
+    builder.Services.AddHostedService<CheckInScheduleWorker>();
+builder.Services.AddAuthorization(options => options.AddPolicy(CheckInOpsAccess.CookiePolicy, policy => policy
+    .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme).RequireAuthenticatedUser()));
 builder.Services.AddControllers()
     .ConfigureApiBehaviorOptions(options =>
     {
         options.InvalidModelStateResponseFactory = context =>
         {
-            if (context.HttpContext.Request.Path.StartsWithSegments("/api/v1"))
+            if (context.HttpContext.Request.Path.StartsWithSegments("/api/v1") ||
+                context.HttpContext.Request.Path.StartsWithSegments("/api/checkin-ops"))
             {
                 var message = context.ModelState.Values.SelectMany(value => value.Errors)
                     .Select(error => error.ErrorMessage).FirstOrDefault() ?? "Dữ liệu không hợp lệ.";

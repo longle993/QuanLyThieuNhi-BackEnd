@@ -36,8 +36,8 @@ internal sealed class AndroidAttendanceQueries(AppDbContext db, AttendanceScope 
         var summary = (await SummariesAsync(db.AttendanceSessions.AsNoTracking().Where(x => x.Id == session.Id), ct)).Single();
         var rows = await RosterAsync(session.Id, AttendancePersonType.Student, ct);
         return new(summary, rows.Select(x => new AndroidStudentRow(x.Person.PersonId, x.Person.Code, x.Person.FullName,
-            x.Person.SaintName, x.Person.FamilyName, x.Person.GivenName, x.Record is not null, x.Record?.Id,
-            x.Record?.RecordedAtUtc, null, x.Record?.Version)).ToArray());
+            x.Person.SaintName, x.Person.FamilyName, x.Person.GivenName, x.Record?.Present == true, x.Record?.Id,
+            x.Record?.CheckedInAtUtc, x.Record?.CheckedOutAtUtc, x.Record?.Version)).ToArray());
     }
 
     public async Task<AndroidItems<AndroidCatechistRow>> CatechistsAsync(Guid actorId, Guid sessionId, CancellationToken ct)
@@ -46,7 +46,7 @@ internal sealed class AndroidAttendanceQueries(AppDbContext db, AttendanceScope 
         var rows = await RosterAsync(session.Id, AttendancePersonType.Catechist, ct);
         return new(rows.Select(x => new AndroidCatechistRow(x.Person.PersonId, x.Person.Code, x.Person.FullName,
             x.Person.SaintName, x.Person.FamilyName, x.Person.GivenName,
-            x.Record is { } r ? new(r.Id, r.RecordedAtUtc, null, r.Version) : null)).ToArray());
+            x.Record is { Present: true, CheckedInAtUtc: { } arrival } r ? new(r.Id, arrival, r.CheckedOutAtUtc, r.Version) : null)).ToArray());
     }
 
     internal async Task<AttendanceSession> ScopedSessionAsync(Guid actorId, Guid id, CancellationToken ct)
@@ -65,9 +65,9 @@ internal sealed class AndroidAttendanceQueries(AppDbContext db, AttendanceScope 
         {
             Session = x,
             StudentCount = db.AttendanceRoster.Count(r => r.SessionId == x.Id && r.PersonType == AttendancePersonType.Student),
-            PresentCount = db.AttendanceRecords.Count(r => r.SessionId == x.Id && r.PersonType == AttendancePersonType.Student),
+            PresentCount = db.AttendanceRecords.Count(r => r.SessionId == x.Id && r.Present && r.PersonType == AttendancePersonType.Student),
             CatechistCount = db.AttendanceRoster.Count(r => r.SessionId == x.Id && r.PersonType == AttendancePersonType.Catechist),
-            CatechistPresentCount = db.AttendanceRecords.Count(r => r.SessionId == x.Id && r.PersonType == AttendancePersonType.Catechist)
+            CatechistPresentCount = db.AttendanceRecords.Count(r => r.SessionId == x.Id && r.Present && r.PersonType == AttendancePersonType.Catechist)
         }).ToListAsync(ct);
         return rows.Select(x =>
         {
