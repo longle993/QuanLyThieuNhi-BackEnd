@@ -29,7 +29,8 @@ public static class AuthorizationSeeder
             (ActionIds.Correct, "Chỉnh điểm danh"),
             (ActionIds.Transfer, "Chuyển lớp"),
             (ActionIds.ManageView, "Xem quản trị"),
-            (ActionIds.CheckInCatechist, "Điểm danh giáo lý viên")
+            (ActionIds.CheckInCatechist, "Điểm danh giáo lý viên"),
+            (ActionIds.Report, "Xem báo cáo điểm danh")
         };
         var functions = new (string Id, string Name)[]
         {
@@ -77,6 +78,7 @@ public static class AuthorizationSeeder
             (FunctionIds.BuoiDiemDanh, ActionIds.View),
             (FunctionIds.BuoiDiemDanh, ActionIds.CheckIn),
             (FunctionIds.BuoiDiemDanh, ActionIds.Correct),
+            (FunctionIds.BuoiDiemDanh, ActionIds.Report),
             (FunctionIds.BuoiDiemDanh, ActionIds.CheckInCatechist),
             (FunctionIds.BuoiDiemDanh, ActionIds.ManageView),
             (FunctionIds.BuoiDiemDanh, ActionIds.Create),

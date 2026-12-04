@@ -18,6 +18,15 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             return true;
         }
 
+        if (exception is ValidationException validation &&
+            context.Request.Path.StartsWithSegments("/api/checkin-ops/reports"))
+        {
+            var message = validation.Errors.FirstOrDefault()?.ErrorMessage ?? "Dữ liệu báo cáo không hợp lệ.";
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { title = message, message, code = "VALIDATION_ERROR" }, ct);
+            return true;
+        }
+
         var (statusCode, errors) = MapException(exception);
 
         if (statusCode == StatusCodes.Status500InternalServerError)
