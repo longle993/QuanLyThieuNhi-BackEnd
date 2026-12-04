@@ -20,6 +20,34 @@ public sealed class CheckInOpsWebTests
     private static readonly DateOnly Monday = new(2026, 12, 7);
 
     [LocalDbExcelFact]
+    public async Task AutomaticScheduleTickCreatesAndKeepsSameOccurrence()
+    {
+        var clock = new WebClock(new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero));
+        await using var fixture = await CheckInApiFixture.StartAsync(services => services.AddSingleton<TimeProvider>(clock));
+        var catalog = await SeedAsync(fixture);
+        var csrf = await LoginAsync(fixture.Client);
+        await CreateScheduleAsync(fixture.Client, csrf, catalog, "08:00:00", "09:00:00");
+
+        async Task TickAsync() => await fixture.RunInScopeAsync(async services =>
+        {
+            var type = typeof(QuanLyThieuNhi.Controllers.CheckInOpsController).Assembly
+                .GetType("QuanLyThieuNhi.Services.CheckInScheduleTick");
+            Assert.NotNull(type);
+            var runner = services.GetRequiredService(type);
+            var run = type.GetMethod("RunOnceAsync");
+            Assert.NotNull(run);
+            await Assert.IsAssignableFrom<Task>(run.Invoke(runner, [fixture.AdminId, 2, CancellationToken.None]));
+        });
+
+        await TickAsync();
+        var first = Assert.Single(await SessionsAsync(fixture.Client, catalog, Monday, Monday));
+        await TickAsync();
+        var second = Assert.Single(await SessionsAsync(fixture.Client, catalog, Monday, Monday));
+        Assert.Equal(first.Id, second.Id);
+        Assert.Equal(first.OpensAt, second.OpensAt);
+    }
+
+    [LocalDbExcelFact]
     public async Task WebCookieRequiresCsrfForBothLoginAndLogout()
     {
         await using var fixture = await CheckInApiFixture.StartAsync();
