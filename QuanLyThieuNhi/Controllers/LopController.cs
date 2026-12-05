@@ -16,15 +16,21 @@ namespace QuanLyThieuNhi.Controllers
     public partial class LopController : BaseController
     {
         [HttpGet]
+        [Permission(FunctionIds.Lop, ActionIds.View, allowActiveAdmin: true)]
         [ProducesResponseType<ApiResult<IReadOnlyList<LopDto>>>(StatusCodes.Status200OK)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public Task<ActionResult<ApiResult<IReadOnlyList<LopDto>>>> GetList([FromQuery] Guid? namHocId, CancellationToken ct)
             => Handler(new RequestGetLopList(namHocId), ct);
 
         [HttpGet("{id:guid}")]
+        [Permission(FunctionIds.Lop, ActionIds.View, allowActiveAdmin: true)]
         [ProducesResponseType<ApiResult<LopDto>>(StatusCodes.Status200OK)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
         [ProducesResponseType<ApiResult<LopDto>>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<ActionResult<ApiResult<LopDto>>> GetById(Guid id, CancellationToken ct)
         {
             try
@@ -40,10 +46,13 @@ namespace QuanLyThieuNhi.Controllers
         }
 
         [HttpPost]
+        [Permission(FunctionIds.Lop, ActionIds.Create, allowActiveAdmin: true)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status201Created)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<ActionResult<ApiResult<object>>> Create([FromBody] RequestCreateLopDto request, CancellationToken ct)
         {
             try

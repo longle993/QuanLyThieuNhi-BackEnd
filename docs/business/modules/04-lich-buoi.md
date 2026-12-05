@@ -6,4 +6,4 @@ Danh sách theo buổi gắn với phạm vi lớp, nhóm và ngày của buổi
 
 Nghiệm thu các tình huống có nhiều khung giờ trong ngày, ngoại lệ, buổi bị hủy và thay đổi danh sách do phân công hoặc chuyển lớp. Giờ hiển thị trên Web theo giờ Việt Nam.
 
-Liên quan [danh mục](02-danh-muc.md), [điểm danh](05-diem-danh-qr.md), [vận hành Web](../../checkin-web-phase-2.md).
+Liên quan [danh mục](02-danh-muc.md), [điểm danh](05-diem-danh-qr.md), [vận hành Web](../../references/checkin-web-phase-2.md).

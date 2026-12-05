@@ -13,7 +13,7 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
     public async Task<Guid> CreateSessionAsync(CreateAttendanceSession request, CancellationToken ct)
     {
         if (request.OpensAtUtc >= request.ClosesAtUtc || request.Date == default ||
-            DateOnly.FromDateTime(request.OpensAtUtc.ToOffset(TimeSpan.FromHours(7)).DateTime) != request.Date)
+            AttendanceTime.LocalDate(request.OpensAtUtc) != request.Date)
             throw new AndroidFailure(400, "VALIDATION_ERROR", "Ngày hoặc khung giờ của buổi không hợp lệ.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
@@ -53,7 +53,7 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
         {
             session.Cancelled = true;
             session.ManuallyCancelled = true;
-            Touch(session);
+            session.Revise(clock.GetUtcNow());
             await db.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);
@@ -73,7 +73,7 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
 
         await db.AttendanceRoster.Where(x => x.SessionId == id).ExecuteDeleteAsync(ct);
         await SnapshotAsync(session, ct);
-        Touch(session);
+        session.Revise(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -157,12 +157,6 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
 
     private async Task<AttendanceSession> GetEntityAsync(Guid id, CancellationToken ct) =>
         await db.AttendanceSessions.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
-
-    private void Touch(AttendanceSession session)
-    {
-        session.UpdatedAt = clock.GetUtcNow();
-        session.Version = Guid.NewGuid();
-    }
 
     private static AndroidFailure NotFound() => new(404, "SESSION_NOT_FOUND", "Không tìm thấy buổi điểm danh.");
     private static AndroidFailure AssignmentNotFound() => new(404, "ASSIGNMENT_NOT_FOUND", "Không tìm thấy phân công.");

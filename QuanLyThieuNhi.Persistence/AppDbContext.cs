@@ -177,6 +177,7 @@ namespace QuanLyThieuNhi.Persistence
             modelBuilder.ApplyConfiguration(new SystemActionConfiguration());
             modelBuilder.ApplyConfiguration(new ActionInFunctionConfiguration());
             modelBuilder.ApplyConfiguration(new PermissionConfiguration());
+            modelBuilder.ApplyConfiguration(new GiaoLyVienConfiguration());
             modelBuilder.ApplyConfiguration(new ThieuNhiConfiguration());
             modelBuilder.ApplyConfiguration(new NamHocConfiguration());
             modelBuilder.ApplyConfiguration(new LopConfiguration());

@@ -85,8 +85,7 @@ internal sealed class CheckInOpsCorrections(AppDbContext db, AndroidAttendanceQu
         row.CheckedOutAtUtc = departure;
         row.Version = Guid.NewGuid();
         row.UpdatedAtUtc = now;
-        session.Version = Guid.NewGuid();
-        session.UpdatedAt = now;
+        session.Revise(now);
         db.AttendanceSessions.Attach(session);
         db.Entry(session).Property(x => x.Version).IsModified = true;
         db.Entry(session).Property(x => x.UpdatedAt).IsModified = true;

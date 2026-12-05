@@ -79,15 +79,8 @@ public sealed class CheckInOpsAvatarController(CheckInAvatarStore store, IAuthor
 
     private async Task<QrPersonKind> VerifyAsync(string personType, Guid id, string action, CancellationToken ct)
     {
-        var (kind, function) = personType.ToUpperInvariant() switch
-        {
-            "STUDENT" => (QrPersonKind.ThieuNhi, FunctionIds.ThieuNhi),
-            "CATECHIST" => (QrPersonKind.GiaoLyVien, FunctionIds.GiaoLyVien),
-            _ => throw new AndroidFailure(400, "PERSON_TYPE_INVALID", "Loại hồ sơ không hợp lệ.")
-        };
-        var policy = PermissionAttribute.GetPolicyName(function, action, allowActiveAdmin: false);
-        if (!(await authorization.AuthorizeAsync(User, HttpContext, policy)).Succeeded)
-            throw AndroidFailure.Forbidden();
+        var kind = await CheckInOpsProfilePermission.AuthorizeAsync(authorization, HttpContext,
+            personType, action, allowActiveAdmin: false);
         if (kind == QrPersonKind.ThieuNhi)
             await SendAsync(new GetThieuNhiByIdQuery(id), ct);
         else if (await SendAsync(new GetGiaoLyVienByIdQuery(id), ct) is null)

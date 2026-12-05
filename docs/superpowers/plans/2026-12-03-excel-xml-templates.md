@@ -92,7 +92,7 @@ Các đường dẫn `Application`, `Infrastructure`, `Persistence`, `API`, `Tes
 
 ## 6. Hợp đồng HTTP và bàn giao
 
-**File** `API/Controllers/{Lop,GiaoLyVien,ThieuNhi,Base}Controller.Excel.cs`, `Tests/ExcelTemplateApiTests.cs`, `docs/excel-import-export.md`.
+**File** `API/Controllers/{Lop,GiaoLyVien,ThieuNhi,Base}Controller.Excel.cs`, `Tests/ExcelTemplateApiTests.cs`, [tài liệu nhập và xuất Excel](../../references/excel-import-export.md).
 
 - [ ] Viết Red `RequiresTemplateIdAcrossRoutes`, `WrongDirectionOrResourceReturns404`, `StaleWorkbookReturns409WithDownloadInstruction`. Dùng fixture chỉ đăng ký một chiều cho ca sai chiều 404. Với ID trùng giữa hai chiều, workbook Export bị import từ chối 409. Kiểm OpenAPI có tham số bắt buộc, giữ mặc định Skip, response report lỗi dòng và export no-store.
 - [ ] Bind `templateId` query dạng string ở cả 12 action và ánh xạ vào MediatR. Giữ route, filename, multipart, auth, năm học, filter, Idempotency-Key và cấu trúc response. Khai báo status 400/404/409 phù hợp.

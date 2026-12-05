@@ -9,4 +9,4 @@ Bảng đăng ký template lưu phiên bản sử dụng. Khi định nghĩa tha
 
 Đọc kết quả để phân biệt dòng thành công, bị bỏ qua hoặc có lỗi. Kiểm tra lịch sử điểm danh và thẻ đã phát nếu nhập lại hồ sơ đang sử dụng.
 
-Liên quan [danh mục](02-danh-muc.md), [quy tắc Excel chi tiết](../../excel-import-export.md).
+Liên quan [danh mục](02-danh-muc.md), [quy tắc Excel chi tiết](../../references/excel-import-export.md).

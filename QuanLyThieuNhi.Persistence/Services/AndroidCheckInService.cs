@@ -60,8 +60,7 @@ internal sealed class AndroidCheckInService(AppDbContext db, AndroidAttendanceQu
                 CheckedInAtUtc = now, UpdatedAtUtc = now
             };
             db.AttendanceRecords.Add(record);
-            session.Version = Guid.NewGuid();
-            session.UpdatedAt = now;
+            session.Revise(now);
             db.AttendanceSessions.Attach(session);
             db.Entry(session).Property(x => x.Version).IsModified = true;
             db.Entry(session).Property(x => x.UpdatedAt).IsModified = true;

@@ -6,8 +6,7 @@ namespace QuanLyThieuNhi.Application.Models
 {
     public class ApiResult<T>
     {
-        private ApiResult() { }
-        private ApiResult(bool succeeded, T data, IEnumerable<ApiResultError> errors)
+        private ApiResult(bool succeeded, T? data, IEnumerable<ApiResultError> errors)
         {
             Succeeded = succeeded;
             Data = data;
@@ -15,7 +14,7 @@ namespace QuanLyThieuNhi.Application.Models
         }
 
         public bool Succeeded { get; set; }
-        public T Data { get; set; }
+        public T? Data { get; set; }
 
         public IEnumerable<ApiResultError> Errors { get; set; }
         public static ApiResult<T> Success(T result)

@@ -184,7 +184,7 @@ internal sealed class CheckInOpsPeople(AppDbContext db, AttendanceScope attendan
         };
     }
 
-    private DateOnly Today() => CheckInOpsScope.LocalDate(clock.GetUtcNow());
+    private DateOnly Today() => AttendanceTime.LocalDate(clock.GetUtcNow());
     private Task LockClassAsync(Guid id, CancellationToken ct) => AttendanceTransactions.LockAsync(db, $"attendance-class:{id:D}", ct);
     private static AndroidFailure Validation(string message) => new(400, "VALIDATION_ERROR", message);
     private static AndroidFailure TransferConflict() => new(409, "TRANSFER_CONFLICT", "Thiếu nhi không thuộc lớp nguồn vào ngày hiệu lực.");

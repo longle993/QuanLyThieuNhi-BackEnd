@@ -5,6 +5,7 @@ using QuanLyThieuNhi.Application.Commands.Android;
 using QuanLyThieuNhi.Application.Commands.CheckInOps;
 using QuanLyThieuNhi.Application.Interfaces;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
+using QuanLyThieuNhi.Domain.Entities.Attendance;
 using QuanLyThieuNhi.Persistence;
 using QuanLyThieuNhi.Persistence.Identity;
 
@@ -30,7 +31,7 @@ internal sealed class CheckInScheduleTick(AppDbContext db, UserManager<Applicati
             !grants.Contains($"{FunctionIds.BuoiDiemDanh}:{ActionIds.Create}"))
             throw AndroidFailure.Forbidden();
 
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+        var today = AttendanceTime.LocalDate(clock.GetUtcNow());
         var end = today.AddDays(days - 1);
         var classes = await (from cls in db.Lops.AsNoTracking()
                              join year in db.NamHocs on cls.NamHocId equals year.Id

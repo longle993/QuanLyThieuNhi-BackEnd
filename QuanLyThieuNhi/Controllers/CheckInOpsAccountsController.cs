@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QuanLyThieuNhi.Application.Commands.Android;
 using QuanLyThieuNhi.Application.Interfaces;
+using QuanLyThieuNhi.Application.Queries.CheckInOps;
 using QuanLyThieuNhi.Authorization;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
 using QuanLyThieuNhi.Domain.Entities.Authorization;
@@ -28,24 +29,7 @@ public sealed class CheckInOpsAccountsController(AppDbContext db, UserManager<Ap
     public IActionResult Access() => Ok(new { allowed = true });
 
     [HttpGet("accounts")]
-    public async Task<IActionResult> ListAccounts(CancellationToken ct)
-    {
-        var items = await users.Users.AsNoTracking().OrderBy(x => x.UserName).ThenBy(x => x.Id)
-            .Select(x => new
-            {
-                x.Id, x.UserName, x.Email, x.PhoneNumber, x.GiaoLyVienId, Enabled = x.EmailConfirmed,
-                Version = x.ConcurrencyStamp,
-                Roles = (from membership in db.UserRoles
-                         join role in db.Roles on membership.RoleId equals role.Id
-                         where membership.UserId == x.Id
-                         orderby role.Name
-                         select new { role.Id, role.Name }).ToList()
-            }).ToListAsync(ct);
-        var catechists = await db.GiaoLyViens.AsNoTracking().Where(x => x.Status == UserStatus.Active)
-            .OrderBy(x => x.Ten).ThenBy(x => x.HoTenDem).ThenBy(x => x.Id)
-            .Select(x => new { x.Id, Name = x.HoTenDem + " " + x.Ten }).ToListAsync(ct);
-        return Ok(new { items, catechists });
-    }
+    public async Task<IActionResult> ListAccounts(CancellationToken ct) => Ok(await SendAsync(new ListAdminAccounts(), ct));
 
     [HttpPost("accounts")]
     public async Task<IActionResult> Create(CreateAccountBody body, CancellationToken ct)
@@ -139,23 +123,7 @@ public sealed class CheckInOpsAccountsController(AppDbContext db, UserManager<Ap
     }
 
     [HttpGet("roles")]
-    public async Task<IActionResult> ListRoles(CancellationToken ct)
-    {
-        var items = await roles.Roles.AsNoTracking().OrderBy(x => x.Name).ThenBy(x => x.Id)
-            .Select(x => new
-            {
-                x.Id, x.Name, x.Description, x.IsActive, version = x.ConcurrencyStamp,
-                Grants = x.Permissions.OrderBy(grant => grant.FunctionId).ThenBy(grant => grant.ActionId)
-                    .Select(grant => grant.FunctionId + ":" + grant.ActionId).ToList()
-            }).ToListAsync(ct);
-        var available = await db.ActionInFunctions.AsNoTracking()
-            .Where(x => x.Action.IsActive && x.Function.IsActive)
-            .OrderBy(x => x.Function.SortOrder).ThenBy(x => x.Action.SortOrder)
-            .ThenBy(x => x.FunctionId).ThenBy(x => x.ActionId)
-            .Select(x => new { Key = x.FunctionId + ":" + x.ActionId, x.FunctionId, x.ActionId, Function = x.Function.Name, Action = x.Action.Name })
-            .ToListAsync(ct);
-        return Ok(new { items, available });
-    }
+    public async Task<IActionResult> ListRoles(CancellationToken ct) => Ok(await SendAsync(new ListAdminRoles(), ct));
 
     [HttpPost("roles")]
     public Task<IActionResult> CreateRole(RoleBody body, CancellationToken ct) => SaveRoleAsync(null, body, ct);

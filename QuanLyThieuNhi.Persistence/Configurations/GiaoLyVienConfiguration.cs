@@ -17,7 +17,7 @@ namespace QuanLyThieuNhi.Persistence.Configurations
             builder.Property(x => x.HoTenDem).IsRequired().HasMaxLength(50);
             builder.Property(x => x.Ten).IsRequired().HasMaxLength(50);
             builder.Property(x => x.NgaySinh).IsRequired();
-            builder.Property(x => x.GioiTinh).IsRequired().HasMaxLength(1);
+            builder.Property(x => x.GioiTinh).IsRequired();
             builder.Property(x => x.Status).IsRequired();
             builder.Property(x => x.CreatedAt).IsRequired();
             builder.Property(x => x.UpdatedAt).IsRequired();

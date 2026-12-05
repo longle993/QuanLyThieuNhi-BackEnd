@@ -38,4 +38,9 @@ secrets.json
 # OS and agent-local files
 .DS_Store
 Thumbs.db
-.codex/
+.codex/*
+!.codex/agents/
+.codex/agents/*
+!.codex/agents/senior-dev.toml
+!.codex/agents/test-engineer.toml
+!.codex/agents/reviewer.toml

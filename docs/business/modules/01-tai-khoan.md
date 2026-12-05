@@ -6,4 +6,4 @@ Giáo lý viên cần liên kết tài khoản với hồ sơ và có phân côn
 
 Khi nghiệm thu, thử tài khoản ngừng hoạt động, tài khoản thiếu quyền, giáo lý viên trong và ngoài lớp. Kiểm tra trạng thái sau khi cập nhật quyền và đăng nhập lại.
 
-Liên quan [danh mục và phân công](02-danh-muc.md), [điểm danh](05-diem-danh-qr.md), [đăng nhập Android](../../checkin-android-phase-1.md).
+Liên quan [danh mục và phân công](02-danh-muc.md), [điểm danh](05-diem-danh-qr.md), [đăng nhập Android](../../references/checkin-android-phase-1.md).

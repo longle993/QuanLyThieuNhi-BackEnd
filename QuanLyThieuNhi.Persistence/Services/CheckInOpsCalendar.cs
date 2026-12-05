@@ -102,8 +102,8 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
             occurrence = await db.AttendanceSessions.SingleAsync(x => x.Id == id, ct);
         }
         var now = clock.GetUtcNow();
-        var open = occurrence?.OpensAtUtc ?? CheckInOpsScope.LocalToUtc(request.Date, slot.OpensAt);
-        if (open <= now || (!input.Cancelled && CheckInOpsScope.LocalToUtc(request.Date, opensAt) <= now))
+        var open = occurrence?.OpensAtUtc ?? AttendanceTime.LocalToUtc(request.Date, slot.OpensAt);
+        if (open <= now || (!input.Cancelled && AttendanceTime.LocalToUtc(request.Date, opensAt) <= now))
             throw Conflict("Buổi đã mở không thể đổi ngoại lệ.");
 
         var exception = await db.WeeklyAttendanceExceptions.FindAsync([slot.Id, request.Date], ct);
@@ -120,8 +120,8 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
         exception.UpdatedAt = now;
         if (occurrence is { ManuallyCancelled: false })
         {
-            var target = new Occurrence(CheckInOpsScope.LocalToUtc(request.Date, opensAt),
-                CheckInOpsScope.LocalToUtc(request.Date, closesAt),
+            var target = new Occurrence(AttendanceTime.LocalToUtc(request.Date, opensAt),
+                AttendanceTime.LocalToUtc(request.Date, closesAt),
                 input.StudentAttendanceEnabled ?? slot.StudentAttendanceEnabled,
                 input.CatechistAttendanceEnabled ?? slot.CatechistAttendanceEnabled, input.Cancelled);
             if (!target.Cancelled && await db.AttendanceSessions.AnyAsync(x => x.Id != occurrence.Id &&
@@ -245,8 +245,7 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
                 continue;
             await db.AttendanceRoster.Where(x => x.SessionId == session.Id).ExecuteDeleteAsync(ct);
             db.AttendanceRoster.AddRange(proposed);
-            session.Version = Guid.NewGuid();
-            session.UpdatedAt = clock.GetUtcNow();
+            session.Revise(clock.GetUtcNow());
         }
 
         static (AttendancePersonType, Guid, string, string, string, string) RosterValue(AttendanceRosterEntry entry) =>
@@ -285,7 +284,7 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
                 var exception = exceptions.GetValueOrDefault(key);
                 var open = exception?.OpensAt ?? slot.OpensAt;
                 var close = exception?.ClosesAt ?? slot.ClosesAt;
-                rows[key] = new(CheckInOpsScope.LocalToUtc(date, open), CheckInOpsScope.LocalToUtc(date, close),
+                rows[key] = new(AttendanceTime.LocalToUtc(date, open), AttendanceTime.LocalToUtc(date, close),
                     exception?.StudentAttendanceEnabled ?? slot.StudentAttendanceEnabled,
                     exception?.CatechistAttendanceEnabled ?? slot.CatechistAttendanceEnabled, exception?.Cancelled == true);
             }
@@ -310,8 +309,7 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
             row.StudentAttendanceEnabled = expected.StudentEnabled;
             row.CatechistAttendanceEnabled = expected.CatechistEnabled;
         }
-        row.Version = Guid.NewGuid();
-        row.UpdatedAt = now;
+        row.Revise(now);
     }
 
     private static void ValidateEffective(DateOnly from, DateOnly? until, CheckInOpsScope.OpsClass cls)

@@ -48,18 +48,12 @@ public sealed partial class CheckInOpsController
     private async Task<QrPersonKind> AuthorizeRosterCardAsync(Guid id, string personType, Guid personId,
         string action, IAuthorizationService authorization, CancellationToken ct)
     {
-        var (kind, function, student) = personType.ToUpperInvariant() switch
-        {
-            "STUDENT" => (QrPersonKind.ThieuNhi, FunctionIds.ThieuNhi, true),
-            "CATECHIST" => (QrPersonKind.GiaoLyVien, FunctionIds.GiaoLyVien, false),
-            _ => throw new AndroidFailure(400, "PERSON_TYPE_INVALID", "Loại hồ sơ không hợp lệ.")
-        };
-        var policy = PermissionAttribute.GetPolicyName(function, action, allowActiveAdmin: true);
-        if (!(await authorization.AuthorizeAsync(User, HttpContext, policy)).Succeeded)
-            throw AndroidFailure.Forbidden();
+        var kind = await CheckInOpsProfilePermission.AuthorizeAsync(authorization, HttpContext,
+            personType, action, allowActiveAdmin: true);
 
         var roster = await SendAsync(new LoadOpsRoster(ActorId, id), ct);
-        if (!(student ? roster.Students : roster.Catechists).Any(person => person.PersonId == personId))
+        var people = kind == QrPersonKind.ThieuNhi ? roster.Students : roster.Catechists;
+        if (!people.Any(person => person.PersonId == personId))
             throw new AndroidFailure(404, "ROSTER_PERSON_NOT_FOUND", "Hồ sơ không nằm trong danh sách của buổi.");
         return kind;
     }

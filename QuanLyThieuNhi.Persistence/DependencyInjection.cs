@@ -48,6 +48,7 @@ namespace QuanLyThieuNhi.Persistence
             services.AddScoped<IOpsCorrections, CheckInOpsCorrections>();
             services.AddScoped<IAttendanceReports, AttendanceReports>();
             services.AddScoped<IDashboardLayoutStore, DashboardLayoutStore>();
+            services.AddScoped<ICheckInAccountAdministrationQueries, CheckInAccountAdministrationQueries>();
             services.AddScoped<IAndroidCheckIn, AndroidCheckInService>();
             services.AddScoped<LegacyCredentialImporter>();
             services.AddScoped<IdentitySeeder>();

@@ -13,6 +13,8 @@ namespace QuanLyThieuNhi.Controllers;
 [Authorize(Policy = CheckInOpsAccess.CookiePolicy)]
 [ServiceFilter(typeof(CheckInOpsAccess))]
 [ServiceFilter(typeof(CheckInOpsAntiforgery))]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status403Forbidden)]
 public sealed partial class CheckInOpsController : BaseController
 {
     private Guid ActorId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

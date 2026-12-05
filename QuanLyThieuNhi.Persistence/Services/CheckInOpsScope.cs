@@ -6,10 +6,6 @@ namespace QuanLyThieuNhi.Persistence.Services;
 
 internal sealed class CheckInOpsScope(AppDbContext db, AttendanceScope scope)
 {
-    internal static DateOnly LocalDate(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(TimeSpan.FromHours(7)).DateTime);
-    internal static DateTimeOffset LocalToUtc(DateOnly date, TimeOnly time) =>
-        new DateTimeOffset(date.ToDateTime(time), TimeSpan.FromHours(7)).ToUniversalTime();
-
     internal async Task<OpsClass> GetClassAsync(Guid yearId, Guid classId, CancellationToken ct)
     {
         if (yearId == Guid.Empty || classId == Guid.Empty)

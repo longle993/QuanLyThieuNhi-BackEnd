@@ -16,7 +16,7 @@ namespace QuanLyThieuNhi.Controllers;
 
 public abstract partial class BaseController
 {
-    protected const int ExcelFileLimit = 5 * 1024 * 1024;
+    protected const int ExcelFileLimit = ImportExcelCommand.MaximumFileBytes;
     protected const int ExcelRequestLimit = ExcelFileLimit + 64 * 1024;
     protected const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 

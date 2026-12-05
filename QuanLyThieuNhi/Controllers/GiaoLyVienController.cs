@@ -20,11 +20,21 @@ namespace QuanLyThieuNhi.Controllers
             => Handler(new RequestGetGiaoLyVienList(), ct);
 
         [HttpGet("{id:guid}")]
+        [Permission(FunctionIds.GiaoLyVien, ActionIds.View, allowActiveAdmin: true)]
         [ProducesResponseType<ApiResult<GiaoLyVienDto>>(StatusCodes.Status200OK)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
-        public Task<ActionResult<ApiResult<GiaoLyVienDto?>>> GetById([FromRoute] Guid id, CancellationToken ct)
-            => Handler(new RequestGetGiaoLyVienById { Id = id }, ct);
+        public async Task<ActionResult<ApiResult<GiaoLyVienDto?>>> GetById([FromRoute] Guid id, CancellationToken ct)
+        {
+            var request = new RequestGetGiaoLyVienById { Id = id };
+            var profile = await SendAsync(request.ToRequest(), ct);
+            if (profile is null)
+                return NotFound(ErrorResult(ApiResultErrorCodes.NotFound, "Không tìm thấy giáo lý viên."));
+
+            return Ok(ApiResult<GiaoLyVienDto?>.Success(profile));
+        }
 
 
         [HttpPost]
@@ -53,15 +63,15 @@ namespace QuanLyThieuNhi.Controllers
                 AssignGiaoLyVienResult.Assigned =>
                     Ok(ApiResult<object>.Success(new { giaoLyVienId = request.GiaoLyVienId, userId = request.Body.UserId })),
                 AssignGiaoLyVienResult.AccountNotFound =>
-                    NotFound(AssignmentError(ApiResultErrorCodes.NotFound, "Không tìm thấy tài khoản.")),
+                    NotFound(ErrorResult(ApiResultErrorCodes.NotFound, "Không tìm thấy tài khoản.")),
                 AssignGiaoLyVienResult.GiaoLyVienNotFound =>
-                    NotFound(AssignmentError(ApiResultErrorCodes.NotFound, "Không tìm thấy giáo lý viên.")),
+                    NotFound(ErrorResult(ApiResultErrorCodes.NotFound, "Không tìm thấy giáo lý viên.")),
                 AssignGiaoLyVienResult.AccountAlreadyLinked =>
-                    Conflict(AssignmentError(ApiResultErrorCodes.Conflict, "Tài khoản đã gắn với giáo lý viên khác.")),
+                    Conflict(ErrorResult(ApiResultErrorCodes.Conflict, "Tài khoản đã gắn với giáo lý viên khác.")),
                 AssignGiaoLyVienResult.GiaoLyVienAlreadyLinked =>
-                    Conflict(AssignmentError(ApiResultErrorCodes.Conflict, "Giáo lý viên đã có tài khoản.")),
+                    Conflict(ErrorResult(ApiResultErrorCodes.Conflict, "Giáo lý viên đã có tài khoản.")),
                 AssignGiaoLyVienResult.ConcurrentUpdate =>
-                    Conflict(AssignmentError(ApiResultErrorCodes.Conflict, "Tài khoản vừa được cập nhật. Hãy thử lại.")),
+                    Conflict(ErrorResult(ApiResultErrorCodes.Conflict, "Tài khoản vừa được cập nhật. Hãy thử lại.")),
                 _ => throw new InvalidOperationException("Kết quả gán tài khoản không hợp lệ.")
             };
         }
@@ -115,7 +125,7 @@ namespace QuanLyThieuNhi.Controllers
         public Task<IActionResult> Delete([FromRoute] Guid id, CancellationToken ct)
             => Handler(new RequestDeleteGiaoLyVien(id), ct);
 
-        private static ApiResult<object> AssignmentError(ApiResultErrorCodes code, string message)
+        private static ApiResult<object> ErrorResult(ApiResultErrorCodes code, string message)
         {
             return ApiResult<object>.Failure([new ApiResultError(code, message)]);
         }

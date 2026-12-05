@@ -19,6 +19,12 @@ public sealed class AttendanceSession
     public DateOnly? OccurrenceDate { get; set; }
     public Guid Version { get; set; } = Guid.NewGuid();
     public DateTimeOffset UpdatedAt { get; set; }
+
+    public void Revise(DateTimeOffset updatedAt)
+    {
+        Version = Guid.NewGuid();
+        UpdatedAt = updatedAt;
+    }
 }
 
 public sealed class CatechistAssignment

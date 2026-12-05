@@ -6,7 +6,10 @@ using MediatR;
 namespace QuanLyThieuNhi.Application.Commands.Excel.Import;
 
 public sealed record ImportExcelCommand(ExcelResource Resource, string TemplateId, Guid? NamHocId, ExcelMode Mode,
-    byte[] Content, bool Commit, Guid? UserId, string? IdempotencyKey) : IRequest<ExcelReport>;
+    byte[] Content, bool Commit, Guid? UserId, string? IdempotencyKey) : IRequest<ExcelReport>
+{
+    public const int MaximumFileBytes = 5 * 1024 * 1024;
+}
 
 internal sealed class ImportExcelCommandHandler(ExcelTemplateSelection selection, IExcelWorkbook workbook, IExcelStore store)
     : IRequestHandler<ImportExcelCommand, ExcelReport>
@@ -16,7 +19,7 @@ internal sealed class ImportExcelCommandHandler(ExcelTemplateSelection selection
         ExcelTemplateSelection.ValidateScope(request.Resource, request.NamHocId);
         if (!Enum.IsDefined(request.Mode))
             throw new ValidationException("Chế độ nhập Excel không hợp lệ.");
-        if (request.Content.Length is 0 or > 5 * 1024 * 1024)
+        if (request.Content.Length is 0 or > ImportExcelCommand.MaximumFileBytes)
             throw new ValidationException("Tệp Excel phải có dữ liệu và không được quá 5 MB.");
         if (request.Commit && (request.UserId is null || request.UserId == Guid.Empty ||
             request.IdempotencyKey is not { Length: > 0 and <= 100 } key ||

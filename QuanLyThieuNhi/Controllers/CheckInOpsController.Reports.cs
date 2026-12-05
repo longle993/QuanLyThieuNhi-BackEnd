@@ -12,12 +12,18 @@ namespace QuanLyThieuNhi.Controllers;
 public sealed partial class CheckInOpsController
 {
     [HttpGet("reports/attendance")]
+    [ProducesResponseType<AttendanceReport>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Permission(FunctionIds.BuoiDiemDanh, ActionIds.Report)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<AttendanceReport> AttendanceReport([FromQuery] ReportQueryInput input, CancellationToken ct) =>
         SendAsync(new AttendanceReportRequest(ActorId, input).ToRequest(), ct);
 
     [HttpGet("reports/history")]
+    [ProducesResponseType<AttendanceHistory>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Permission(FunctionIds.BuoiDiemDanh, ActionIds.Report)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<AttendanceHistory> AttendanceHistory([FromQuery] ReportQueryInput input, [FromQuery] Guid personId, CancellationToken ct) =>
@@ -29,6 +35,9 @@ public sealed partial class CheckInOpsController
     }
 
     [HttpGet("reports/timing")]
+    [ProducesResponseType<TimingReport>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Permission(FunctionIds.BuoiDiemDanh, ActionIds.Report)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<TimingReport> TimingReport([FromQuery] ReportQueryInput input, [FromQuery] string? violation, CancellationToken ct) =>

@@ -26,4 +26,4 @@ QuanLyThieuNhi quản lý hồ sơ, tổ chức lớp và ghi nhận chuyên c�
 
 Bắt đầu bằng dòng tương ứng trong bảng, sau đó theo liên kết giữa các mô-đun nếu thay đổi ảnh hưởng dữ liệu dùng chung. Ví dụ, thay đổi ngày chuyển lớp ảnh hưởng danh sách buổi và báo cáo. Thay đổi trường trong mẫu Excel ảnh hưởng cả việc tải mẫu mới và xử lý file cũ.
 
-Graphify hỗ trợ đối chiếu cấu trúc source giữa hai repo. Quy tắc nghiệp vụ trong các mô-đun được đối chiếu với triển khai và các kịch bản nghiệm thu. Xem [phạm vi và kết quả Graphify](GRAPHIFY.md).
+Graphify hỗ trợ đối chiếu cấu trúc source giữa hai repo. Quy tắc nghiệp vụ trong các mô-đun được đối chiếu với triển khai và các kịch bản nghiệm thu. Xem [phạm vi và kết quả Graphify](../references/graphify.md).

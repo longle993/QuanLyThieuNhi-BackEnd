@@ -54,10 +54,24 @@ public sealed class CheckInOpsAccountsTests
             name = "Ops Clerk", isActive = false, grants = new[] { grant }, version
         }, HttpMethod.Put);
         Assert.Equal(HttpStatusCode.Conflict, roleConflict.StatusCode);
+        using var listedRoles = await client.GetAsync("api/checkin-ops/admin/roles");
+        Assert.Equal(HttpStatusCode.OK, listedRoles.StatusCode);
+        using var roleList = await CheckInApiFixture.ReadJson(listedRoles);
+        var listedRole = Assert.Single(roleList.RootElement.GetProperty("items").EnumerateArray(),
+            row => row.GetProperty("id").GetGuid() == roleId);
+        Assert.Equal("Ops Clerk", listedRole.GetProperty("name").GetString());
+        Assert.True(listedRole.GetProperty("isActive").GetBoolean());
+        Assert.Equal(grant, Assert.Single(listedRole.GetProperty("grants").EnumerateArray()).GetString());
+        Assert.Contains(roleList.RootElement.GetProperty("available").EnumerateArray(),
+            option => option.GetProperty("key").GetString() == grant
+                && option.GetProperty("functionId").GetString() == "BUOI_DIEM_DANH"
+                && option.GetProperty("actionId").GetString() == "MANAGE_VIEW");
         using var beforeProfile = await client.GetAsync("api/checkin-ops/admin/accounts");
+        Assert.Equal(HttpStatusCode.OK, beforeProfile.StatusCode);
         using var beforeProfileBody = await CheckInApiFixture.ReadJson(beforeProfile);
         var account = Assert.Single(beforeProfileBody.RootElement.GetProperty("items").EnumerateArray(),
             row => row.GetProperty("id").GetGuid() == id);
+        Assert.Equal(roleId, Assert.Single(account.GetProperty("roles").EnumerateArray()).GetProperty("id").GetGuid());
         using var profile = await PostAsync($"admin/accounts/{id}/profile", new
         {
             userName = "updated.ops.user", email = "updated-ops-user@example.test",
