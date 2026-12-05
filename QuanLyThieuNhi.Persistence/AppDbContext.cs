@@ -1,4 +1,5 @@
 using QuanLyThieuNhi.Persistence.Configurations;
+using QuanLyThieuNhi.Persistence.Services;
 using QuanLyThieuNhi.Domain.Entities.Attendance;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
@@ -56,6 +57,7 @@ namespace QuanLyThieuNhi.Persistence
         public DbSet<ExcelTemplate> ExcelTemplates => Set<ExcelTemplate>();
         public DbSet<ExcelImportReceipt> ExcelImportReceipts => Set<ExcelImportReceipt>();
 
+        public DbSet<CheckInDashboardLayout> CheckInDashboardLayouts => Set<CheckInDashboardLayout>();
         public DbSet<Function> Functions => Set<Function>();
         public DbSet<SystemAction> Actions => Set<SystemAction>();
         public DbSet<ActionInFunction> ActionInFunctions => Set<ActionInFunction>();
@@ -146,6 +148,12 @@ namespace QuanLyThieuNhi.Persistence
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<CheckInDashboardLayout>(layout =>
+            {
+                layout.HasKey(x => x.UserId);
+                layout.Property(x => x.Widgets).HasMaxLength(64);
+                layout.HasOne<ApplicationUser>().WithOne().HasForeignKey<CheckInDashboardLayout>(x => x.UserId);
+            });
             modelBuilder.ConfigureAttendance();
             modelBuilder.ConfigureCheckInOps();
             modelBuilder.Entity<AndroidAuthSession>(session =>

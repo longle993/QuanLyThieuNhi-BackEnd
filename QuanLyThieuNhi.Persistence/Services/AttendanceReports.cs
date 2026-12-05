@@ -47,6 +47,19 @@ internal sealed class AttendanceReports(AppDbContext db, AttendanceScope scope, 
         return new(items, count, filter.Page, filter.PageSize, expected, present, expected - present);
     }
 
+    public async Task<AttendanceHistory> HistoryAsync(AttendanceHistoryQuery request, CancellationToken ct)
+    {
+        var sessions = await ScopedSessionsAsync(request.ActorId, request.Filters, ct);
+        var rows = await Occurrences(sessions, request.Filters.PersonType)
+            .Where(x => x.Person.PersonId == request.PersonId)
+            .OrderByDescending(x => x.Session.Date).ThenByDescending(x => x.Session.OpensAtUtc).ThenBy(x => x.Session.Id)
+            .Select(x => new AttendanceHistoryRow(x.Session.Id, x.Session.Date, x.Session.ClassName,
+                x.Session.OpensAtUtc, x.Session.ClosesAtUtc, x.Record != null && x.Record.Present,
+                x.Record == null ? null : x.Record.CheckedInAtUtc, x.Record == null ? null : x.Record.CheckedOutAtUtc))
+            .ToListAsync(ct);
+        return new(rows);
+    }
+
     public async Task<TimingReport> TimingAsync(TimingReportQuery request, CancellationToken ct)
     {
         var filter = request.Filters;

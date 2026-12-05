@@ -17,6 +17,17 @@ public sealed partial class CheckInOpsController
     public Task<AttendanceReport> AttendanceReport([FromQuery] ReportQueryInput input, CancellationToken ct) =>
         SendAsync(new AttendanceReportRequest(ActorId, input).ToRequest(), ct);
 
+    [HttpGet("reports/history")]
+    [Permission(FunctionIds.BuoiDiemDanh, ActionIds.Report)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<AttendanceHistory> AttendanceHistory([FromQuery] ReportQueryInput input, [FromQuery] Guid personId, CancellationToken ct) =>
+        SendAsync(new AttendanceHistoryRequest(ActorId, personId, input).ToRequest(), ct);
+
+    private sealed record AttendanceHistoryRequest(Guid ActorId, Guid PersonId, ReportQueryInput Input) : IApiRequest<AttendanceHistory>
+    {
+        public IRequest<AttendanceHistory> ToRequest() => new AttendanceHistoryQuery(ActorId, PersonId, Input.ToFilters());
+    }
+
     [HttpGet("reports/timing")]
     [Permission(FunctionIds.BuoiDiemDanh, ActionIds.Report)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

@@ -1140,6 +1140,21 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("QuanLyThieuNhi.Persistence.Services.CheckInDashboardLayout", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Widgets")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("CheckInDashboardLayouts");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("QuanLyThieuNhi.Domain.Entities.Authorization.Role", null)
@@ -1359,6 +1374,15 @@ namespace QuanLyThieuNhi.Persistence.Migrations
                         .WithOne()
                         .HasForeignKey("QuanLyThieuNhi.Persistence.Identity.ApplicationUser", "GiaoLyVienId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("QuanLyThieuNhi.Persistence.Services.CheckInDashboardLayout", b =>
+                {
+                    b.HasOne("QuanLyThieuNhi.Persistence.Identity.ApplicationUser", null)
+                        .WithOne()
+                        .HasForeignKey("QuanLyThieuNhi.Persistence.Services.CheckInDashboardLayout", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("QuanLyThieuNhi.Domain.Entities.Authorization.Function", b =>

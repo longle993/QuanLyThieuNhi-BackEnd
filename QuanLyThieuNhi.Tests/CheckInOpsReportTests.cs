@@ -23,6 +23,40 @@ public sealed class CheckInOpsReportTests
     private static readonly DateTimeOffset Now = new(2026, 12, 9, 5, 0, 0, TimeSpan.Zero);
 
     [LocalDbExcelFact]
+    public async Task DashboardLayoutSavedUnderCurrentAccountWithCsrf()
+    {
+        await using var fixture = await StartAsync();
+        using var anonymous = await fixture.Client.GetAsync($"{Api}/dashboard-layout");
+        await RequireStatus(anonymous, HttpStatusCode.Unauthorized);
+        var csrf = await LoginAsync(fixture.Client);
+        using var blocked = await fixture.Client.PutAsJsonAsync($"{Api}/dashboard-layout", new { widgets = new[] { "shortcuts" } });
+        await RequireStatus(blocked, HttpStatusCode.BadRequest);
+        using var saved = await WriteAsync(fixture.Client, HttpMethod.Put, "dashboard-layout", csrf,
+            new { widgets = new[] { "shortcuts", "summary" } });
+        await RequireStatus(saved, HttpStatusCode.OK);
+        using var read = await fixture.Client.GetAsync($"{Api}/dashboard-layout");
+        await RequireStatus(read, HttpStatusCode.OK);
+        using var json = await CheckInApiFixture.ReadJson(read);
+        Assert.Equal(new[] { "shortcuts", "summary" }, json.RootElement.GetProperty("widgets").EnumerateArray().Select(value => value.GetString()));
+    }
+
+    [LocalDbExcelFact]
+    public async Task PersonalHistorySeparatesPersonTypesAndShowsCorrectedAbsence()
+    {
+        await using var fixture = await StartAsync();
+        var data = await SeedAsync(fixture);
+        await LoginAsync(fixture.Client);
+        using var response = await fixture.Client.GetAsync(Report("history", data.Year) +
+            $"&personId={data.SharedId:D}&personType=Student");
+        await RequireStatus(response, HttpStatusCode.OK);
+        using var result = await CheckInApiFixture.ReadJson(response);
+        var rows = result.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(1, rows.Count(row => row.GetProperty("present").GetBoolean()));
+        Assert.Contains(rows, row => row.GetProperty("sessionId").GetGuid() == data.FirstSession);
+    }
+
+    [LocalDbExcelFact]
     public async Task AttendanceCountsOnlyClosedEligibleSnapshots_GroupsByTypeAndTotalsBeforePaging()
     {
         await using var fixture = await StartAsync();

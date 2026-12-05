@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using QuanLyThieuNhi.Domain.Entities.Attendance;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
@@ -14,6 +15,92 @@ public sealed class CheckInOpsScanTests
 {
     private const string Prefix = "api/checkin-ops";
     private static readonly DateTimeOffset Now = new(2026, 12, 7, 1, 30, 0, TimeSpan.Zero);
+
+    [LocalDbExcelFact]
+    public async Task RosterAvatarRequiresMembershipAndSupportsUploadAndRemoval()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "CheckInAvatarTests_" + Guid.NewGuid().ToString("N"));
+        await using var fixture = await CheckInApiFixture.StartAsync();
+        var personId = Guid.NewGuid();
+        var outsideRoster = Guid.NewGuid();
+        var sessionId = Guid.Empty;
+        await fixture.RunInScopeAsync(async services =>
+        {
+            services.GetRequiredService<IConfiguration>()["CheckInAvatars:Directory"] = directory;
+            var db = services.GetRequiredService<AppDbContext>();
+            var year = new NamHoc { TenNamHoc = "Năm thử ảnh", TuNgay = new(2026, 8, 1), DenNgay = new(2027, 7, 31) };
+            var lop = new Lop { NamHocId = year.Id, TenLop = "Lớp thử ảnh", PhanNganh = PhanNganh.AuNhi };
+            var session = new AttendanceSession
+            {
+                YearId = year.Id, ClassId = lop.Id, ClassName = lop.TenLop, Date = new(2026, 12, 7),
+                OpensAtUtc = Now, ClosesAtUtc = Now.AddHours(1), StudentAttendanceEnabled = true, UpdatedAt = Now
+            };
+            db.AddRange(year, lop, session, new AttendanceRosterEntry
+            {
+                SessionId = session.Id, PersonId = personId, PersonType = AttendancePersonType.Student,
+                SaintName = "Maria", FamilyName = "Nguyễn", GivenName = "An"
+            });
+            await db.SaveChangesAsync();
+            sessionId = session.Id;
+        });
+
+        var client = fixture.Client;
+        var path = $"{Prefix}/sessions/{sessionId}/people/Student/{personId}/avatar";
+        using var anonymous = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var login = await WriteAsync(client, "auth/login", await CsrfAsync(client),
+            new { email = CheckInApiFixture.Email, password = CheckInApiFixture.Password });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var csrf = await CsrfAsync(client);
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+        try
+        {
+            using var missing = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            using var withoutCsrf = await UploadAsync(path, png, null);
+            Assert.Equal(HttpStatusCode.BadRequest, withoutCsrf.StatusCode);
+            using var wrongPerson = await UploadAsync(path.Replace(personId.ToString(), outsideRoster.ToString()), png, csrf);
+            Assert.Equal(HttpStatusCode.NotFound, wrongPerson.StatusCode);
+            using var malformed = await UploadAsync(path, [137, 80, 78, 71], csrf);
+            Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+            using var uploaded = await UploadAsync(path, png, csrf);
+            Assert.Equal(HttpStatusCode.NoContent, uploaded.StatusCode);
+
+            using var image = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+            Assert.Equal("image/png", image.Content.Headers.ContentType?.MediaType);
+            Assert.True(image.Headers.CacheControl?.NoStore);
+            Assert.Equal(png.Take(8), (await image.Content.ReadAsByteArrayAsync()).Take(8));
+
+            using var remove = new HttpRequestMessage(HttpMethod.Delete, path);
+            remove.Headers.Add("X-CSRF-TOKEN", csrf);
+            using var removed = await client.SendAsync(remove);
+            Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+            using var afterRemoval = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.NotFound, afterRemoval.StatusCode);
+        }
+        finally
+        {
+            var savedImage = Path.Combine(directory, "ThieuNhi", personId.ToString("N") + ".png");
+            if (File.Exists(savedImage))
+                File.Delete(savedImage);
+            if (Directory.Exists(Path.GetDirectoryName(savedImage)))
+                Directory.Delete(Path.GetDirectoryName(savedImage)!);
+            if (Directory.Exists(directory))
+                Directory.Delete(directory);
+        }
+
+        async Task<HttpResponseMessage> UploadAsync(string route, byte[] data, string? token)
+        {
+            using var content = new MultipartFormDataContent();
+            using var file = new ByteArrayContent(data);
+            file.Headers.ContentType = new("image/png");
+            content.Add(file, "file", "avatar.png");
+            using var request = new HttpRequestMessage(HttpMethod.Put, route) { Content = content };
+            if (token is not null) request.Headers.Add("X-CSRF-TOKEN", token);
+            return await client.SendAsync(request);
+        }
+    }
 
     [LocalDbExcelFact]
     public async Task CookieScanReusesReceiptAndPrintDoesNotRotateExistingCard()

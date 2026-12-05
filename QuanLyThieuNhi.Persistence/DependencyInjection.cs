@@ -43,9 +43,11 @@ namespace QuanLyThieuNhi.Persistence
             services.AddScoped<IManageAndroidAttendance>(provider => provider.GetRequiredService<AndroidAttendanceManagement>());
             services.AddScoped<CheckInOpsScope>();
             services.AddScoped<IOpsCalendar, CheckInOpsCalendar>();
+            services.AddScoped<ICatalogDeleteDependencies, CatalogDeleteDependencies>();
             services.AddScoped<IOpsPeople, CheckInOpsPeople>();
             services.AddScoped<IOpsCorrections, CheckInOpsCorrections>();
             services.AddScoped<IAttendanceReports, AttendanceReports>();
+            services.AddScoped<IDashboardLayoutStore, DashboardLayoutStore>();
             services.AddScoped<IAndroidCheckIn, AndroidCheckInService>();
             services.AddScoped<LegacyCredentialImporter>();
             services.AddScoped<IdentitySeeder>();
