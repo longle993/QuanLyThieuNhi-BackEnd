@@ -19,6 +19,9 @@ public sealed class CheckInOpsBrandingTests
         Assert.Equal("Vận hành điểm danh", body.RootElement.GetProperty("name").GetString());
         Assert.Null(body.RootElement.GetProperty("logoUrl").GetString());
         Assert.Equal("default", body.RootElement.GetProperty("version").GetString());
+        using var controllerRoute = await fixture.Client.GetAsync("api/Branding");
+        Assert.Equal(HttpStatusCode.OK, controllerRoute.StatusCode);
+        Assert.Equal(await response.Content.ReadAsStringAsync(), await controllerRoute.Content.ReadAsStringAsync());
         using var put = await fixture.Client.PutAsJsonAsync(route, new { name = "Thay thế", version = "default" });
         Assert.Equal(HttpStatusCode.Unauthorized, put.StatusCode);
     }

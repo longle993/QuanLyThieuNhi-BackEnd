@@ -12,7 +12,7 @@ internal sealed class AndroidAttendanceQueries(AppDbContext db, AttendanceScope 
     {
         if (request.From == default || request.Until == default || request.Until < request.From ||
             request.Until.DayNumber - request.From.DayNumber > 366 || request.YearId == Guid.Empty || request.ClassId == Guid.Empty)
-            throw new AndroidFailure(400, "VALIDATION_ERROR", "Khoảng ngày hoặc lớp/năm học không hợp lệ.");
+            throw AndroidFailure.Validation("Khoảng ngày hoặc lớp/năm học không hợp lệ.");
 
         var query = db.AttendanceSessions.AsNoTracking().Where(x => x.Date >= request.From && x.Date <= request.Until &&
             (request.YearId == null || x.YearId == request.YearId) && (request.ClassId == null || x.ClassId == request.ClassId));

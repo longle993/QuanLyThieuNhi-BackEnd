@@ -1,10 +1,9 @@
-using System.ComponentModel.DataAnnotations;
+using QuanLyThieuNhi.Models.Requests;
 using Microsoft.AspNetCore.Mvc;
 using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Application.Models;
 using QuanLyThieuNhi.Authorization;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
-using QuanLyThieuNhi.Domain.Enums;
 
 namespace QuanLyThieuNhi.Controllers;
 
@@ -16,11 +15,13 @@ public partial class GiaoLyVienController
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, ExcelContentType)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
-    public Task<IActionResult> GetImportTemplate([FromQuery, Required] string templateId, CancellationToken ct)
-        => DownloadExcel(ExcelResource.GiaoLyVien, templateId, null, ct);
+    public Task<IActionResult> GetImportTemplate([Bind(Prefix = "")] ExcelTemplateRequest request, CancellationToken ct) =>
+        DownloadExcel(request.ToRequest(ExcelResource.GiaoLyVien), ct);
 
     [HttpPost("import/validate")]
+    [ServiceFilter(typeof(CheckInOpsAntiforgery))]
     [Permission(FunctionIds.GiaoLyVien, ActionIds.Import)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ExcelRequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = ExcelFileLimit)]
@@ -28,12 +29,13 @@ public partial class GiaoLyVienController
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
-    public Task<ActionResult<ApiResult<ExcelReport>>> ValidateImport(IFormFile file, [FromQuery, Required] string templateId,
-        CancellationToken ct, [FromQuery] ExcelMode mode = ExcelMode.Skip)
-        => ImportExcel(ExcelResource.GiaoLyVien, FunctionIds.GiaoLyVien, templateId, null, mode, file, false, null, ct);
+    public Task<ActionResult<ApiResult<ExcelReport>>> ValidateImport([Bind(Prefix = "")] ExcelImportRequest request, CancellationToken ct) =>
+        ImportExcel(ExcelResource.GiaoLyVien, FunctionIds.GiaoLyVien, request, false, null, ct);
 
     [HttpPost("import")]
+    [ServiceFilter(typeof(CheckInOpsAntiforgery))]
     [Permission(FunctionIds.GiaoLyVien, ActionIds.Import)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ExcelRequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = ExcelFileLimit)]
@@ -41,10 +43,8 @@ public partial class GiaoLyVienController
     [ProducesResponseType<ApiResult<ExcelReport>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
-    public Task<ActionResult<ApiResult<ExcelReport>>> CommitImport(IFormFile file, [FromQuery, Required] string templateId,
-        [FromHeader(Name = "Idempotency-Key")] string idempotencyKey, CancellationToken ct,
-        [FromQuery] ExcelMode mode = ExcelMode.Skip)
-        => ImportExcel(ExcelResource.GiaoLyVien, FunctionIds.GiaoLyVien, templateId, null, mode, file, true, idempotencyKey, ct);
+    public Task<ActionResult<ApiResult<ExcelReport>>> CommitImport([Bind(Prefix = "")] ExcelCommitRequest request, CancellationToken ct) =>
+        ImportExcel(ExcelResource.GiaoLyVien, FunctionIds.GiaoLyVien, request, true, request.IdempotencyKey, ct);
 
     [HttpGet("export")]
     [Permission(FunctionIds.GiaoLyVien, ActionIds.Export)]
@@ -52,7 +52,6 @@ public partial class GiaoLyVienController
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, ExcelContentType)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
-    public Task<IActionResult> Export([FromQuery, Required] string templateId,
-        [FromQuery] UserStatus? status, CancellationToken ct)
-        => DownloadExcel(ExcelResource.GiaoLyVien, templateId, new ExcelExportFilter(null, Status: status), ct);
+    public Task<IActionResult> Export([Bind(Prefix = "")] CatechistExcelExportRequest request, CancellationToken ct) =>
+        DownloadExcel(request.ToRequest(ExcelResource.GiaoLyVien), ct);
 }

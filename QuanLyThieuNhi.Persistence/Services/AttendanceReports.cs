@@ -148,7 +148,7 @@ internal sealed class AttendanceReports(AppDbContext db, AttendanceScope scope, 
             .Select(x => new { x.TuNgay, x.DenNgay }).SingleOrDefaultAsync(ct)
             ?? throw new AndroidFailure(404, "YEAR_NOT_FOUND", "Không tìm thấy năm học.");
         if (filter.FromDate < year.TuNgay || filter.UntilDate > year.DenNgay)
-            throw new AndroidFailure(400, "VALIDATION_ERROR", "Khoảng báo cáo nằm ngoài năm học.");
+            throw AndroidFailure.Validation("Khoảng báo cáo nằm ngoài năm học.");
 
         var now = clock.GetUtcNow();
         var sessions = db.AttendanceSessions.AsNoTracking().Where(x => x.YearId == filter.YearId && !x.Cancelled &&

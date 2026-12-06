@@ -1,10 +1,9 @@
-using System.ComponentModel.DataAnnotations;
+using QuanLyThieuNhi.Models.Requests;
 using Microsoft.AspNetCore.Mvc;
 using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Application.Models;
 using QuanLyThieuNhi.Authorization;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
-using QuanLyThieuNhi.Domain.Enums;
 
 namespace QuanLyThieuNhi.Controllers;
 
@@ -16,11 +15,12 @@ public partial class LopController
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, ExcelContentType)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
-    public Task<IActionResult> GetImportTemplate([FromQuery, Required] string templateId, CancellationToken ct)
-        => DownloadExcel(ExcelResource.Lop, templateId, null, ct);
+    public Task<IActionResult> GetImportTemplate([Bind(Prefix = "")] ExcelTemplateRequest request, CancellationToken ct) =>
+        DownloadExcel(request.ToRequest(ExcelResource.Lop), ct);
 
     [HttpPost("import/validate")]
     [Permission(FunctionIds.Lop, ActionIds.Import)]
+    [ServiceFilter(typeof(CheckInOpsAntiforgery))]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ExcelRequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = ExcelFileLimit)]
@@ -28,12 +28,12 @@ public partial class LopController
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
-    public Task<ActionResult<ApiResult<ExcelReport>>> ValidateImport(IFormFile file, [FromQuery, Required] string templateId, [FromQuery] Guid namHocId,
-        CancellationToken ct, [FromQuery] ExcelMode mode = ExcelMode.Skip)
-        => ImportExcel(ExcelResource.Lop, FunctionIds.Lop, templateId, namHocId, mode, file, false, null, ct);
+    public Task<ActionResult<ApiResult<ExcelReport>>> ValidateImport([Bind(Prefix = "")] SchoolYearExcelImportRequest request, CancellationToken ct) =>
+        ImportExcel(ExcelResource.Lop, FunctionIds.Lop, request, false, null, ct);
 
     [HttpPost("import")]
     [Permission(FunctionIds.Lop, ActionIds.Import)]
+    [ServiceFilter(typeof(CheckInOpsAntiforgery))]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ExcelRequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = ExcelFileLimit)]
@@ -41,10 +41,8 @@ public partial class LopController
     [ProducesResponseType<ApiResult<ExcelReport>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
-    public Task<ActionResult<ApiResult<ExcelReport>>> CommitImport(IFormFile file, [FromQuery, Required] string templateId, [FromQuery] Guid namHocId,
-        [FromHeader(Name = "Idempotency-Key")] string idempotencyKey, CancellationToken ct,
-        [FromQuery] ExcelMode mode = ExcelMode.Skip)
-        => ImportExcel(ExcelResource.Lop, FunctionIds.Lop, templateId, namHocId, mode, file, true, idempotencyKey, ct);
+    public Task<ActionResult<ApiResult<ExcelReport>>> CommitImport([Bind(Prefix = "")] SchoolYearExcelCommitRequest request, CancellationToken ct) =>
+        ImportExcel(ExcelResource.Lop, FunctionIds.Lop, request, true, request.IdempotencyKey, ct);
 
     [HttpGet("export")]
     [Permission(FunctionIds.Lop, ActionIds.Export)]
@@ -52,7 +50,6 @@ public partial class LopController
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, ExcelContentType)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
-    public Task<IActionResult> Export([FromQuery, Required] string templateId, [FromQuery] Guid namHocId, [FromQuery] PhanNganh? phanNganh,
-        [FromQuery] UserStatus? status, CancellationToken ct)
-        => DownloadExcel(ExcelResource.Lop, templateId, new ExcelExportFilter(namHocId, phanNganh, Status: status), ct);
+    public Task<IActionResult> Export([Bind(Prefix = "")] ClassExcelExportRequest request, CancellationToken ct) =>
+        DownloadExcel(request.ToRequest(ExcelResource.Lop), ct);
 }

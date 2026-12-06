@@ -26,12 +26,12 @@ public sealed class CheckInOpsReportTests
     public async Task DashboardLayoutSavedUnderCurrentAccountWithCsrf()
     {
         await using var fixture = await StartAsync();
-        using var anonymous = await fixture.Client.GetAsync($"{Api}/dashboard-layout");
+        using var anonymous = await fixture.Client.GetAsync("/api/Dashboard/layout");
         await RequireStatus(anonymous, HttpStatusCode.Unauthorized);
         var csrf = await LoginAsync(fixture.Client);
-        using var blocked = await fixture.Client.PutAsJsonAsync($"{Api}/dashboard-layout", new { widgets = new[] { "shortcuts" } });
+        using var blocked = await fixture.Client.PutAsJsonAsync("/api/Dashboard/layout", new { widgets = new[] { "shortcuts" } });
         await RequireStatus(blocked, HttpStatusCode.BadRequest);
-        using var saved = await WriteAsync(fixture.Client, HttpMethod.Put, "dashboard-layout", csrf,
+        using var saved = await WriteAsync(fixture.Client, HttpMethod.Put, "/api/Dashboard/layout", csrf,
             new { widgets = new[] { "shortcuts", "summary" } });
         await RequireStatus(saved, HttpStatusCode.OK);
         using var read = await fixture.Client.GetAsync($"{Api}/dashboard-layout");
@@ -54,6 +54,13 @@ public sealed class CheckInOpsReportTests
         Assert.Equal(2, rows.Length);
         Assert.Equal(1, rows.Count(row => row.GetProperty("present").GetBoolean()));
         Assert.Contains(rows, row => row.GetProperty("sessionId").GetGuid() == data.FirstSession);
+
+        var prefixed = Report("history", data.Year).Replace("?yearId=", "?input.yearId=", StringComparison.Ordinal)
+            .Replace("&fromDate=", "&input.fromDate=", StringComparison.Ordinal)
+            .Replace("&untilDate=", "&input.untilDate=", StringComparison.Ordinal);
+        using var legacy = await fixture.Client.GetAsync(prefixed + $"&personId={data.SharedId:D}&input.personType=Student");
+        await RequireStatus(legacy, HttpStatusCode.OK);
+        Assert.Equal(result.RootElement.GetRawText(), await legacy.Content.ReadAsStringAsync());
     }
 
     [LocalDbExcelFact]
@@ -165,20 +172,47 @@ public sealed class CheckInOpsReportTests
         await using var fixture = await StartAsync();
         var data = await SeedAsync(fixture);
         var route = Report("attendance", data.Year);
+        var shortRoute = route.Replace($"{Api}/reports", "/api/BaoCaoDiemDanh", StringComparison.Ordinal);
         using var anonymous = await fixture.Client.GetAsync(route);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var shortAnonymous = await fixture.Client.GetAsync(shortRoute);
+        Assert.Equal(HttpStatusCode.Unauthorized, shortAnonymous.StatusCode);
 
         const string viewer = "viewer-report@example.test";
         await AddScopedUserAsync(fixture, data, viewer, report: false);
         var scopedCsrf = await LoginAsync(fixture.Client, viewer);
         using var denied = await fixture.Client.GetAsync(route);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using var shortDenied = await fixture.Client.GetAsync(shortRoute);
+        Assert.Equal(HttpStatusCode.Forbidden, shortDenied.StatusCode);
         using var logout = await WriteAsync(fixture.Client, HttpMethod.Post, "auth/logout", scopedCsrf);
         await RequireStatus(logout, HttpStatusCode.OK);
         await LoginAsync(fixture.Client);
 
+        using var report = await fixture.Client.GetAsync(route);
+        using var shortReport = await fixture.Client.GetAsync(shortRoute);
+        await RequireStatus(report, HttpStatusCode.OK);
+        await RequireStatus(shortReport, HttpStatusCode.OK);
+        using var reportBody = await CheckInApiFixture.ReadJson(report);
+        using var shortReportBody = await CheckInApiFixture.ReadJson(shortReport);
+        Assert.Equal(reportBody.RootElement.GetRawText(), shortReportBody.RootElement.GetRawText());
+
         using var badPageSize = await fixture.Client.GetAsync(route + "&pageSize=201");
         Assert.Equal(HttpStatusCode.BadRequest, badPageSize.StatusCode);
+        using var shortBadPageSize = await fixture.Client.GetAsync(shortRoute + "&pageSize=201");
+        Assert.Equal(HttpStatusCode.BadRequest, shortBadPageSize.StatusCode);
+        using var badPageSizeBody = await CheckInApiFixture.ReadJson(badPageSize);
+        using var shortBadPageSizeBody = await CheckInApiFixture.ReadJson(shortBadPageSize);
+        Assert.Equal("VALIDATION_ERROR", badPageSizeBody.RootElement.GetProperty("code").GetString());
+        Assert.Equal(badPageSizeBody.RootElement.GetRawText(), shortBadPageSizeBody.RootElement.GetRawText());
+        using var badYear = await fixture.Client.GetAsync($"/{Api}/reports/attendance?yearId=invalid");
+        using var shortBadYear = await fixture.Client.GetAsync("/api/BaoCaoDiemDanh/attendance?yearId=invalid");
+        Assert.Equal(HttpStatusCode.BadRequest, badYear.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, shortBadYear.StatusCode);
+        using var badYearBody = await CheckInApiFixture.ReadJson(badYear);
+        using var shortBadYearBody = await CheckInApiFixture.ReadJson(shortBadYear);
+        Assert.Equal("VALIDATION_ERROR", badYearBody.RootElement.GetProperty("code").GetString());
+        Assert.Equal(badYearBody.RootElement.GetRawText(), shortBadYearBody.RootElement.GetRawText());
         using var badType = await fixture.Client.GetAsync(route + "&personType=0");
         Assert.Equal(HttpStatusCode.BadRequest, badType.StatusCode);
         using var tooManyDays = await fixture.Client.GetAsync(Report("attendance", data.Year, new(2026, 8, 1), new(2026, 11, 2)));
@@ -302,7 +336,7 @@ public sealed class CheckInOpsReportTests
 
     private static async Task<HttpResponseMessage> WriteAsync(HttpClient client, HttpMethod method, string route, string token, object? body = null)
     {
-        using var request = new HttpRequestMessage(method, $"{Api}/{route}");
+        using var request = new HttpRequestMessage(method, route.StartsWith('/') ? route : $"{Api}/{route}");
         request.Headers.Add("X-CSRF-TOKEN", token);
         if (body is not null) request.Content = JsonContent.Create(body);
         return await client.SendAsync(request);

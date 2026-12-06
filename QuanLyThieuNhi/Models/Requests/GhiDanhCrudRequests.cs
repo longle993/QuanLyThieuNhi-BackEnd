@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using MediatR;
 using QuanLyThieuNhi.Application.Commands.GhiDanhCommand;
 using QuanLyThieuNhi.Application.Models.Dtos;
@@ -6,13 +7,25 @@ using QuanLyThieuNhi.Models.Interfaces;
 
 namespace QuanLyThieuNhi.Models.Requests;
 
-public sealed record RequestGetGhiDanhList(Guid? NamHocId, Guid? LopId, Guid? ThieuNhiId) : IApiRequest<IReadOnlyList<GhiDanhDto>>
+public sealed class RequestGetGhiDanhList : IApiRequest<IReadOnlyList<GhiDanhDto>>
 {
+    [FromQuery(Name = "namHocId")]
+    public Guid? NamHocId { get; init; }
+
+    [FromQuery(Name = "lopId")]
+    public Guid? LopId { get; init; }
+
+    [FromQuery(Name = "thieuNhiId")]
+    public Guid? ThieuNhiId { get; init; }
+
     public IRequest<IReadOnlyList<GhiDanhDto>> ToRequest() => new GetGhiDanhListQuery(NamHocId, LopId, ThieuNhiId);
 }
 
-public sealed record RequestGetGhiDanhById(Guid Id) : IApiRequest<GhiDanhDto>
+public sealed class RequestGetGhiDanhById : IApiRequest<GhiDanhDto>
 {
+    [FromRoute(Name = "id")]
+    public Guid Id { get; init; }
+
     public IRequest<GhiDanhDto> ToRequest() => new GetGhiDanhByIdQuery(Id);
 }
 
@@ -23,12 +36,21 @@ public sealed record RequestCreateGhiDanh(Guid ThieuNhiId, Guid LopId, Guid NamH
 
 public sealed record UpdateGhiDanhBody(Guid LopId);
 
-public sealed record RequestUpdateGhiDanh(Guid Id, UpdateGhiDanhBody Body) : IApiRequest
+public sealed class UpdateGhiDanhRequest : IApiRequest
 {
+    [FromRoute(Name = "id")]
+    public Guid Id { get; init; }
+
+    [FromBody]
+    public required UpdateGhiDanhBody Body { get; init; }
+
     public IRequest ToRequest() => new UpdateGhiDanhCommand(Id, Body.LopId);
 }
 
-public sealed record RequestDeleteGhiDanh(Guid Id) : IApiRequest
+public sealed class RequestDeleteGhiDanh : IApiRequest
 {
+    [FromRoute(Name = "id")]
+    public Guid Id { get; init; }
+
     public IRequest ToRequest() => new DeleteGhiDanhCommand(Id);
 }

@@ -5,6 +5,9 @@ namespace QuanLyThieuNhi.Persistence.Services;
 
 internal static class AttendanceTransactions
 {
+    internal static Task LockClassAsync(AppDbContext db, Guid classId, CancellationToken ct) =>
+        LockAsync(db, $"attendance-class:{classId:D}", ct);
+
     internal static async Task LockAsync(AppDbContext db, string key, CancellationToken ct)
     {
         var result = await db.Database.SqlQuery<int>($"""

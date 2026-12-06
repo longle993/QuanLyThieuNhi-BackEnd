@@ -18,9 +18,9 @@ public sealed class AndroidAttendanceAdminController : BaseController
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> CreateSession(CreateAttendanceBody body, CancellationToken ct)
+    public async Task<IActionResult> CreateSession([FromBody] CreateAttendanceRequest request, CancellationToken ct)
     {
-        var id = await SendAsync(body.ToRequest(), ct);
+        var id = await Handler(request, ct);
         return CreatedAtAction(nameof(GetSession), new { id }, new { id });
     }
 
@@ -28,29 +28,23 @@ public sealed class AndroidAttendanceAdminController : BaseController
     [Permission(FunctionIds.BuoiDiemDanh, ActionIds.ManageView)]
     [ProducesResponseType<AndroidAttendanceSession>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public Task<AndroidAttendanceSession> GetSession(Guid id, CancellationToken ct) =>
-        SendAsync(new GetManagedAttendanceSession(id), ct);
+    public Task<AndroidAttendanceSession> GetSession([Bind(Prefix = "")] GetManagedAttendanceSessionRequest request, CancellationToken ct) =>
+        Handler(request, ct);
 
     [HttpPost("attendance-sessions/{id:guid}/cancel")]
     [Permission(FunctionIds.BuoiDiemDanh, ActionIds.Update)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> CancelSession(Guid id, CancellationToken ct)
-    {
-        await SendAsync(new CancelAttendanceSession(id), ct);
-        return NoContent();
-    }
+    public Task<IActionResult> CancelSession([Bind(Prefix = "")] CancelAttendanceSessionRequest request, CancellationToken ct) =>
+        Handler(request, ct);
 
     [HttpPost("attendance-sessions/{id:guid}/sync-roster")]
     [Permission(FunctionIds.BuoiDiemDanh, ActionIds.Update)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> SyncRoster(Guid id, CancellationToken ct)
-    {
-        await SendAsync(new SyncAttendanceRoster(id), ct);
-        return NoContent();
-    }
+    public Task<IActionResult> SyncRoster([Bind(Prefix = "")] SyncAttendanceRosterRequest request, CancellationToken ct) =>
+        Handler(request, ct);
 
     [HttpPost("catechist-assignments")]
     [Permission(FunctionIds.PhanCongGiaoLyVien, ActionIds.Create)]
@@ -58,9 +52,9 @@ public sealed class AndroidAttendanceAdminController : BaseController
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> CreateAssignment(CreateAssignmentBody body, CancellationToken ct)
+    public async Task<IActionResult> CreateAssignment([FromBody] CreateAssignmentRequest request, CancellationToken ct)
     {
-        var id = await SendAsync(body.ToRequest(), ct);
+        var id = await Handler(request, ct);
         return CreatedAtAction(nameof(GetAssignment), new { id }, new { id });
     }
 
@@ -68,16 +62,13 @@ public sealed class AndroidAttendanceAdminController : BaseController
     [Permission(FunctionIds.PhanCongGiaoLyVien, ActionIds.View)]
     [ProducesResponseType<AndroidAssignment>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public Task<AndroidAssignment> GetAssignment(Guid id, CancellationToken ct) =>
-        SendAsync(new GetCatechistAssignment(id), ct);
+    public Task<AndroidAssignment> GetAssignment([Bind(Prefix = "")] GetCatechistAssignmentRequest request, CancellationToken ct) =>
+        Handler(request, ct);
 
     [HttpDelete("catechist-assignments/{id:guid}")]
     [Permission(FunctionIds.PhanCongGiaoLyVien, ActionIds.Delete)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteAssignment(Guid id, CancellationToken ct)
-    {
-        await SendAsync(new DeleteCatechistAssignment(id), ct);
-        return NoContent();
-    }
+    public Task<IActionResult> DeleteAssignment([Bind(Prefix = "")] DeleteCatechistAssignmentRequest request, CancellationToken ct) =>
+        Handler(request, ct);
 }

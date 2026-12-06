@@ -25,6 +25,17 @@ public sealed class CatalogEndpointContractTests
         AssertStatuses("/api/v1/admin/attendance-sessions/{id}/sync-roster", "post", "204", "401", "403", "404", "409");
         AssertStatuses("/api/checkin-ops/reports/attendance", "get", "200", "400", "401", "403", "404");
 
+        var import = paths.GetProperty("/api/GiaoLyVien/import").GetProperty("post");
+        Assert.True(import.GetProperty("requestBody").GetProperty("content").TryGetProperty("multipart/form-data", out _));
+        var template = Assert.Single(import.GetProperty("parameters").EnumerateArray(),
+            parameter => parameter.GetProperty("name").GetString() == "templateId");
+        Assert.True(template.GetProperty("required").GetBoolean());
+
+        var avatar = paths.GetProperty("/api/GiaoLyVien/{id}/avatar");
+        foreach (var method in new[] { "get", "delete" })
+            Assert.DoesNotContain(avatar.GetProperty(method).GetProperty("parameters").EnumerateArray(),
+                parameter => parameter.GetProperty("name").GetString() == "personType");
+
         void AssertStatuses(string path, string method, params string[] expected)
         {
             var statuses = paths.GetProperty(path).GetProperty(method).GetProperty("responses");
@@ -72,13 +83,28 @@ public sealed class CatalogEndpointContractTests
 
         using var adminLogin = await LoginAsync(CheckInApiFixture.UserName);
         Assert.Equal(HttpStatusCode.OK, adminLogin.StatusCode);
-        using var created = await client.PostAsJsonAsync("api/Lop", body);
+        using var tokenResponse = await client.GetAsync("api/checkin-ops/auth/csrf");
+        tokenResponse.EnsureSuccessStatusCode();
+        using var tokenJson = await CheckInApiFixture.ReadJson(tokenResponse);
+        var csrf = tokenJson.RootElement.GetProperty("requestToken").GetString();
+        using var created = await CreateClassAsync();
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.NotNull(created.Headers.Location);
         using var newClass = await client.GetAsync(created.Headers.Location);
         Assert.Equal(HttpStatusCode.OK, newClass.StatusCode);
         using var classJson = await CheckInApiFixture.ReadJson(newClass);
         Assert.Equal(body.tenLop, classJson.RootElement.GetProperty("data").GetProperty("tenLop").GetString());
+        using var duplicate = await CreateClassAsync();
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        using var duplicateJson = await CheckInApiFixture.ReadJson(duplicate);
+        Assert.Equal("Conflict", Assert.Single(duplicateJson.RootElement.GetProperty("errors").EnumerateArray())
+            .GetProperty("code").GetString());
+
+        using var missingClass = await client.GetAsync($"api/Lop/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, missingClass.StatusCode);
+        using var missingClassJson = await CheckInApiFixture.ReadJson(missingClass);
+        Assert.Equal("NotFound", Assert.Single(missingClassJson.RootElement.GetProperty("errors").EnumerateArray())
+            .GetProperty("code").GetString());
         using var found = await client.GetAsync($"api/GiaoLyVien/{teacher.Id}");
         Assert.Equal(HttpStatusCode.OK, found.StatusCode);
         using var missing = await client.GetAsync($"api/GiaoLyVien/{Guid.NewGuid()}");
@@ -89,5 +115,12 @@ public sealed class CatalogEndpointContractTests
 
         Task<HttpResponseMessage> LoginAsync(string userName) =>
             client.PostAsJsonAsync("api/Auth/login", new { userName, password = CheckInApiFixture.Password });
+
+        async Task<HttpResponseMessage> CreateClassAsync()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "api/Lop") { Content = JsonContent.Create(body) };
+            request.Headers.Add("X-CSRF-TOKEN", csrf);
+            return await client.SendAsync(request);
+        }
     }
 }

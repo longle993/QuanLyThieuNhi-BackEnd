@@ -27,10 +27,10 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
         var input = request.Input;
         ValidateWindow(input.OpensAt, input.ClosesAt);
         if (!Enum.IsDefined(input.DayOfWeek) || input.FromDate == default || input.UntilDate <= input.FromDate)
-            throw Validation("Thứ hoặc khoảng hiệu lực của lịch không hợp lệ.");
+            throw AndroidFailure.Validation("Thứ hoặc khoảng hiệu lực của lịch không hợp lệ.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await LockClassAsync(input.ClassId, ct);
+        await AttendanceTransactions.LockClassAsync(db, input.ClassId, ct);
         var cls = await scope.GetClassAsync(input.YearId, input.ClassId, ct);
         ValidateEffective(input.FromDate, input.UntilDate, cls);
         await scope.RequireAsync(request.ActorId, cls.YearId, cls.ClassId, input.FromDate,
@@ -39,7 +39,7 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
         if (request.SlotId.HasValue)
         {
             if (slot.YearId != input.YearId || slot.ClassId != input.ClassId)
-                throw Validation("Không thể chuyển khung lịch sang lớp hoặc năm học khác.");
+                throw AndroidFailure.Validation("Không thể chuyển khung lịch sang lớp hoặc năm học khác.");
             await scope.RequireAsync(request.ActorId, cls.YearId, cls.ClassId, slot.FromDate,
                 slot.UntilDate?.AddDays(-1) ?? cls.Until, ct);
             if (slot.Version != input.Version)
@@ -71,7 +71,7 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
             .OrderBy(x => x.Date).ToListAsync(ct);
         if (exceptions.Any(x => Matches(slot, x.Date) && !x.Cancelled &&
             (x.OpensAt ?? slot.OpensAt) >= (x.ClosesAt ?? slot.ClosesAt)))
-            throw Validation("Giờ mới xung đột với ngoại lệ đang có.");
+            throw AndroidFailure.Validation("Giờ mới xung đột với ngoại lệ đang có.");
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return ToDto(slot, exceptions);
@@ -82,11 +82,11 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
         var initial = await db.WeeklyAttendanceSlots.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.SlotId, ct)
             ?? throw SlotNotFound();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await LockClassAsync(initial.ClassId, ct);
+        await AttendanceTransactions.LockClassAsync(db, initial.ClassId, ct);
         var slot = await GetSlotAsync(request.SlotId, ct);
         await scope.RequireAsync(request.ActorId, slot.YearId, slot.ClassId, request.Date, request.Date, ct);
         if (!Matches(slot, request.Date))
-            throw Validation("Ngày ngoại lệ không khớp lịch tuần.");
+            throw AndroidFailure.Validation("Ngày ngoại lệ không khớp lịch tuần.");
         var input = request.Input;
         var opensAt = input.OpensAt ?? slot.OpensAt;
         var closesAt = input.ClosesAt ?? slot.ClosesAt;
@@ -148,9 +148,9 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
     {
         var period = request.Period;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await LockClassAsync(period.ClassId, ct);
+        await AttendanceTransactions.LockClassAsync(db, period.ClassId, ct);
         if (period.UntilDate.DayNumber - period.FromDate.DayNumber >= 31)
-            throw Validation("Mỗi lần sinh buổi chỉ được chọn tối đa 31 ngày.");
+            throw AndroidFailure.Validation("Mỗi lần sinh buổi chỉ được chọn tối đa 31 ngày.");
         var cls = await ValidatePeriodAsync(request.ActorId, period, ct);
         var existingIds = await SessionRange(period).Select(x => x.Id).ToListAsync(ct);
         foreach (var id in existingIds.Order())
@@ -255,15 +255,14 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
     private async Task<CheckInOpsScope.OpsClass> ValidatePeriodAsync(Guid actor, OpsPeriod period, CancellationToken ct)
     {
         if (period.FromDate == default || period.UntilDate < period.FromDate)
-            throw Validation("Khoảng ngày không hợp lệ.");
+            throw AndroidFailure.Validation("Khoảng ngày không hợp lệ.");
         var cls = await scope.GetClassAsync(period.YearId, period.ClassId, ct);
         if (period.FromDate < cls.From || period.UntilDate > cls.Until)
-            throw Validation("Khoảng ngày nằm ngoài năm học.");
+            throw AndroidFailure.Validation("Khoảng ngày nằm ngoài năm học.");
         await scope.RequireAsync(actor, period.YearId, period.ClassId, period.FromDate, period.UntilDate, ct);
         return cls;
     }
 
-    private Task LockClassAsync(Guid id, CancellationToken ct) => AttendanceTransactions.LockAsync(db, $"attendance-class:{id:D}", ct);
     private IQueryable<AttendanceSession> SessionRange(OpsPeriod p) => db.AttendanceSessions.Where(x => x.YearId == p.YearId &&
         x.ClassId == p.ClassId && x.Date >= p.FromDate && x.Date <= p.UntilDate);
     private async Task<AndroidItems<AndroidAttendanceSession>> ReadSessionsAsync(OpsPeriod p, CancellationToken ct) =>
@@ -315,13 +314,13 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
     private static void ValidateEffective(DateOnly from, DateOnly? until, CheckInOpsScope.OpsClass cls)
     {
         if (from < cls.From || from > cls.Until || (until.HasValue && until.Value.DayNumber > cls.Until.DayNumber + 1))
-            throw Validation("Ngày hiệu lực nằm ngoài năm học.");
+            throw AndroidFailure.Validation("Ngày hiệu lực nằm ngoài năm học.");
     }
 
     private static void ValidateWindow(TimeOnly open, TimeOnly close)
     {
         if (open >= close)
-            throw Validation("Giờ mở phải trước giờ đóng.");
+            throw AndroidFailure.Validation("Giờ mở phải trước giờ đóng.");
     }
 
     private static WeeklySlotDto ToDto(WeeklyAttendanceSlot x, IEnumerable<WeeklyAttendanceException> exceptions) =>
@@ -331,7 +330,6 @@ internal sealed class CheckInOpsCalendar(AppDbContext db, CheckInOpsScope scope,
     private static WeeklyExceptionDto ToDto(WeeklyAttendanceException x) =>
         new(x.Date, x.Cancelled, x.OpensAt, x.ClosesAt, x.StudentAttendanceEnabled, x.CatechistAttendanceEnabled);
 
-    private static AndroidFailure Validation(string message) => new(400, "VALIDATION_ERROR", message);
     private static AndroidFailure Conflict(string message) => new(409, "SCHEDULE_CONFLICT", message);
     private static AndroidFailure SlotNotFound() => new(404, "SCHEDULE_NOT_FOUND", "Không tìm thấy khung lịch.");
     private sealed record Occurrence(DateTimeOffset Opens, DateTimeOffset Closes, bool StudentEnabled, bool CatechistEnabled, bool Cancelled);

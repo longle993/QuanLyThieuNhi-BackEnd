@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using QuanLyThieuNhi.Application.Commands.CheckInOps;
+using QuanLyThieuNhi.Application.Common.Catalog;
 using QuanLyThieuNhi.Domain.Entities.Attendance;
 
 namespace QuanLyThieuNhi.Persistence.Services;
@@ -37,6 +37,7 @@ internal sealed class CatalogDeleteDependencies(AppDbContext db) : ICatalogDelet
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         var found = await query.ToDictionaryAsync(row => row.Id, ct);
-        return new(ids.Select(id => found.GetValueOrDefault(id) ?? new(id, id.ToString("D"), "Bản ghi không còn tồn tại.")).ToArray());
+        return new(ids.Select(id => found.GetValueOrDefault(id) ??
+            new CatalogDeleteItem(id, id.ToString("D"), "Bản ghi không còn tồn tại.") { Exists = false }).ToArray());
     }
 }

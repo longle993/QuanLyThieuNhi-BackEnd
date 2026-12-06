@@ -12,28 +12,22 @@ public sealed class AndroidAuthController : BaseController
 {
     [AllowAnonymous]
     [HttpPost("login")]
-    public Task<AndroidTokens> Login(AndroidLoginBody body, CancellationToken ct) =>
-        SendAsync(body.ToRequest(), ct);
+    public Task<AndroidTokens> Login([FromBody] AndroidLoginRequest request, CancellationToken ct) =>
+        Handler(request, ct);
 
     [AllowAnonymous]
     [HttpPost("refresh")]
-    public Task<AndroidTokens> Refresh(AndroidRefreshBody body, CancellationToken ct) =>
-        SendAsync(body.ToRequest(), ct);
+    public Task<AndroidTokens> Refresh([FromBody] AndroidRefreshRequest request, CancellationToken ct) =>
+        Handler(request, ct);
 
     [HttpPost("logout")]
     [Authorize(AuthenticationSchemes = AndroidBearer.Scheme)]
-    public async Task<IActionResult> Logout(CancellationToken ct)
-    {
-        await SendAsync(new AndroidLogout(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!),
-            Guid.Parse(User.FindFirstValue(AndroidBearer.SessionClaim)!)), ct);
-        return NoContent();
-    }
+    public Task<IActionResult> Logout(CancellationToken ct) =>
+        Handler(new LogoutAndroidRequest(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!),
+        Guid.Parse(User.FindFirstValue(AndroidBearer.SessionClaim)!)), ct);
 
     [HttpPut("/api/v1/admin/android-accounts/{id:guid}/activation")]
     [Authorize(Policy = GiaoLyVienAuthorization.AdminPolicy)]
-    public async Task<IActionResult> SetActivation(Guid id, AndroidActivationBody body, CancellationToken ct)
-    {
-        await SendAsync(new AndroidActivation(id, body.Enabled!.Value), ct);
-        return NoContent();
-    }
+    public Task<IActionResult> SetActivation(UpdateAndroidActivationRequest request, CancellationToken ct)
+        => Handler(request, ct);
 }

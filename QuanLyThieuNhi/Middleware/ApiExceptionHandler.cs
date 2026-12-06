@@ -19,7 +19,8 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         }
 
         if (exception is ValidationException validation &&
-            context.Request.Path.StartsWithSegments("/api/checkin-ops/reports"))
+            (context.Request.Path.StartsWithSegments("/api/checkin-ops/reports") ||
+             context.Request.Path.StartsWithSegments("/api/BaoCaoDiemDanh")))
         {
             var message = validation.Errors.FirstOrDefault()?.ErrorMessage ?? "Dữ liệu báo cáo không hợp lệ.";
             context.Response.StatusCode = StatusCodes.Status400BadRequest;

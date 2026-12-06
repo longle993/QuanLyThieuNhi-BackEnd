@@ -1,4 +1,5 @@
 using MediatR;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using QuanLyThieuNhi.Application.Models;
 using QuanLyThieuNhi.Models.Interfaces;
@@ -21,24 +22,31 @@ namespace QuanLyThieuNhi.Controllers
             return Sender.Send(request, cancellationToken);
         }
 
-        protected Task<IActionResult> Handler(IApiRequest request) => Handler(request, HttpContext.RequestAborted);
+        // Endpoints that return the MediatR response directly keep their existing HTTP payload.
+        protected Task<TResponse> Handler<TResponse>(IRequest<TResponse> request, CancellationToken ct) =>
+            SendAsync(request, ct);
 
-        protected Task<ActionResult<ApiResult<TData>>> Handler<TData>(IApiRequest<TData> request) =>
-            Handler(request, HttpContext.RequestAborted);
+        protected Task<TResponse> Handler<TResponse>(IRawApiRequest<TResponse> request, CancellationToken ct) =>
+            SendAsync(request.ToRequest(), ct);
 
-        protected Task<ActionResult<ApiResult<object>>> Handler(IApiRequest<Guid> request, string getByIdAction) =>
-            Handler(request, HttpContext.RequestAborted, getByIdAction);
+        protected Task<TResponse> Handler<TResponse>(IActorApiRequest<TResponse> request, CancellationToken ct) =>
+            SendAsync(request.ToRequest(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!)), ct);
+
+        protected Task Handler(IRequest request, CancellationToken ct) => SendAsync(request, ct);
 
         protected async Task<ActionResult<ApiResult<TData>>> Handler<TData>(
-            IApiRequest<TData> request, Func<TData, ActionResult<ApiResult<TData>>> mapResult)
+            IApiRequest<TData> request, CancellationToken ct, Func<TData, ActionResult<ApiResult<TData>>> mapResult)
         {
-            var data = await SendAsync(request.ToRequest(), HttpContext.RequestAborted);
+            var data = await SendAsync(request.ToRequest(), ct);
             return mapResult(data);
         }
 
-        protected async Task<IActionResult> Handler(IApiRequest request, CancellationToken ct)
+        protected Task<IActionResult> Handler(IApiRequest request, CancellationToken ct) =>
+            NoContentAfter(request.ToRequest(), ct);
+
+        protected async Task<IActionResult> NoContentAfter(IRequest request, CancellationToken ct)
         {
-            await SendAsync(request.ToRequest(), ct);
+            await SendAsync(request, ct);
             return NoContent();
         }
 

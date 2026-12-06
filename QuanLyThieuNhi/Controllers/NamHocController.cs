@@ -7,7 +7,7 @@ using QuanLyThieuNhi.Models.Requests;
 
 namespace QuanLyThieuNhi.Controllers;
 
-public sealed class NamHocController : BaseController
+public sealed partial class NamHocController : BaseController
 {
     [HttpGet]
     [Permission(FunctionIds.NamHoc, ActionIds.View, allowActiveAdmin: true)]
@@ -20,10 +20,11 @@ public sealed class NamHocController : BaseController
     [ProducesResponseType<ApiResult<NamHocDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
-    public Task<ActionResult<ApiResult<NamHocDto>>> GetById([FromRoute] Guid id, CancellationToken ct)
-        => Handler(new RequestGetNamHocById(id), ct);
+    public Task<ActionResult<ApiResult<NamHocDto>>> GetById([Bind(Prefix = "")] RequestGetNamHocById request, CancellationToken ct) =>
+        Handler(request, ct);
 
     [HttpPost]
+    [ServiceFilter(typeof(CheckInOpsAntiforgery))]
     [Permission(FunctionIds.NamHoc, ActionIds.Create, allowActiveAdmin: true)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
@@ -31,20 +32,22 @@ public sealed class NamHocController : BaseController
         => Handler(request, ct, nameof(GetById));
 
     [HttpPut("{id:guid}")]
+    [ServiceFilter(typeof(CheckInOpsAntiforgery))]
     [Permission(FunctionIds.NamHoc, ActionIds.Update, allowActiveAdmin: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
-    public Task<IActionResult> Update([FromRoute] Guid id, [FromBody] UpdateNamHocBody body, CancellationToken ct)
-        => Handler(new RequestUpdateNamHoc(id, body), ct);
+    public Task<IActionResult> Update(UpdateNamHocRequest request, CancellationToken ct)
+        => Handler(request, ct);
 
     [HttpDelete("{id:guid}")]
+    [ServiceFilter(typeof(CheckInOpsAntiforgery))]
     [Permission(FunctionIds.NamHoc, ActionIds.Delete, allowActiveAdmin: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiResult<object>>(StatusCodes.Status409Conflict)]
-    public Task<IActionResult> Delete([FromRoute] Guid id, CancellationToken ct)
-        => Handler(new RequestDeleteNamHoc(id), ct);
+    public Task<IActionResult> Delete([Bind(Prefix = "")] RequestDeleteNamHoc request, CancellationToken ct) =>
+        Handler(request, ct);
 }

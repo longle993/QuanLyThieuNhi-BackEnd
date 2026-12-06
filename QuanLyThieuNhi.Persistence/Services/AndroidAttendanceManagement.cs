@@ -14,10 +14,10 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
     {
         if (request.OpensAtUtc >= request.ClosesAtUtc || request.Date == default ||
             AttendanceTime.LocalDate(request.OpensAtUtc) != request.Date)
-            throw new AndroidFailure(400, "VALIDATION_ERROR", "Ngày hoặc khung giờ của buổi không hợp lệ.");
+            throw AndroidFailure.Validation("Ngày hoặc khung giờ của buổi không hợp lệ.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        await AttendanceTransactions.LockAsync(db, $"attendance-class:{request.ClassId:D}", ct);
+        await AttendanceTransactions.LockClassAsync(db, request.ClassId, ct);
         var cls = await ResolveClassAsync(request.YearId, request.ClassId, ct);
         if (request.Date < cls.From || request.Date > cls.Until)
             throw new AndroidFailure(400, "INVALID_DATE", "Ngày điểm danh nằm ngoài năm học.");
@@ -64,7 +64,7 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
         var classId = await db.AttendanceSessions.Where(x => x.Id == id).Select(x => (Guid?)x.ClassId)
             .SingleOrDefaultAsync(ct) ?? throw NotFound();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        await AttendanceTransactions.LockAsync(db, $"attendance-class:{classId:D}", ct);
+        await AttendanceTransactions.LockClassAsync(db, classId, ct);
         await AttendanceTransactions.LockAsync(db, $"attendance-session:{id:D}", ct);
         var session = await GetEntityAsync(id, ct);
         if (session.Cancelled || clock.GetUtcNow() >= session.OpensAtUtc ||
@@ -81,10 +81,10 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
     public async Task<Guid> CreateAssignmentAsync(CreateCatechistAssignment request, CancellationToken ct)
     {
         if (request.FromDate == default || request.UntilDate <= request.FromDate)
-            throw new AndroidFailure(400, "VALIDATION_ERROR", "Khoảng thời gian phân công không hợp lệ.");
+            throw AndroidFailure.Validation("Khoảng thời gian phân công không hợp lệ.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        await AttendanceTransactions.LockAsync(db, $"attendance-class:{request.ClassId:D}", ct);
+        await AttendanceTransactions.LockClassAsync(db, request.ClassId, ct);
         var cls = await ResolveClassAsync(request.YearId, request.ClassId, ct);
         if (request.FromDate < cls.From || request.FromDate > cls.Until ||
             (request.UntilDate is { } until && until.DayNumber > cls.Until.DayNumber + 1))
@@ -148,7 +148,7 @@ internal sealed class AndroidAttendanceManagement(AppDbContext db, AndroidAttend
     private async Task<ClassScope> ResolveClassAsync(Guid year, Guid cls, CancellationToken ct)
     {
         if (year == Guid.Empty || cls == Guid.Empty)
-            throw new AndroidFailure(400, "VALIDATION_ERROR", "Cần lớp và năm học hợp lệ.");
+            throw AndroidFailure.Validation("Cần lớp và năm học hợp lệ.");
 
         return await db.Lops.AsNoTracking().Where(x => x.Id == cls && x.NamHocId == year)
             .Select(x => new ClassScope(x.TenLop, x.NamHoc.TuNgay, x.NamHoc.DenNgay)).SingleOrDefaultAsync(ct)

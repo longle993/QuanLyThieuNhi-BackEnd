@@ -9,7 +9,7 @@ internal sealed class CheckInOpsScope(AppDbContext db, AttendanceScope scope)
     internal async Task<OpsClass> GetClassAsync(Guid yearId, Guid classId, CancellationToken ct)
     {
         if (yearId == Guid.Empty || classId == Guid.Empty)
-            throw new AndroidFailure(400, "VALIDATION_ERROR", "Cần chọn năm học và lớp.");
+            throw AndroidFailure.Validation("Cần chọn năm học và lớp.");
         return await db.Lops.AsNoTracking().Where(x => x.Id == classId && x.NamHocId == yearId)
             .Select(x => new OpsClass(x.NamHocId, x.Id, x.TenLop, x.NamHoc.TuNgay, x.NamHoc.DenNgay))
             .SingleOrDefaultAsync(ct) ?? throw new AndroidFailure(404, "CLASS_NOT_FOUND", "Không tìm thấy lớp thuộc năm học.");

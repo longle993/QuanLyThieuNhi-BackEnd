@@ -20,6 +20,49 @@ public sealed class CheckInOpsWebTests
     private static readonly DateOnly Monday = new(2026, 12, 7);
 
     [LocalDbExcelFact]
+    public async Task AttendanceCatalogRoutesUseTheirResourceAndPreserveTransferEffectiveDate()
+    {
+        await using var fixture = await CheckInApiFixture.StartAsync();
+        var people = await SeedPeopleAsync(fixture);
+        var client = fixture.Client;
+        var year = people.Scope.Year;
+        var source = people.Scope.Class;
+        var dates = $"yearId={year:D}&classId={source:D}";
+        using var anonymous = await client.GetAsync("/api/NamHoc/attendance");
+        await RequireStatus(anonymous, HttpStatusCode.Unauthorized);
+        var csrf = await LoginAsync(client);
+
+        Assert.Contains(year, await IdsAsync("/api/NamHoc/attendance"));
+        var classes = await IdsAsync($"/api/Lop/attendance?yearId={year:D}");
+        Assert.Contains(source, classes);
+        Assert.Contains(people.NextClass, classes);
+        Assert.Contains(people.Teacher, await IdsAsync($"/api/GiaoLyVien/attendance?{dates}&onDate={Monday:yyyy-MM-dd}"));
+
+        using var transfer = await SendAsync(client, HttpMethod.Post, "/api/GhiDanh/transfers", csrf,
+            new { yearId = year, studentId = people.Student, sourceClassId = source, targetClassId = people.NextClass, effectiveDate = Monday.AddDays(1) });
+        await RequireStatus(transfer, HttpStatusCode.OK);
+        Assert.Equal(people.Student, Assert.Single(await IdsAsync($"/api/ThieuNhi/attendance?{dates}&onDate={Monday:yyyy-MM-dd}")));
+        Assert.Empty(await IdsAsync($"/api/ThieuNhi/attendance?{dates}&onDate={Monday.AddDays(1):yyyy-MM-dd}"));
+        Assert.Equal(people.Student, Assert.Single(await IdsAsync(
+            $"/api/ThieuNhi/attendance?yearId={year:D}&classId={people.NextClass:D}&onDate={Monday.AddDays(1):yyyy-MM-dd}")));
+
+        using var invalid = await client.GetAsync($"/api/GiaoLyVien/attendance?classId={source:D}");
+        await RequireStatus(invalid, HttpStatusCode.BadRequest);
+        using var removed = await client.GetAsync($"/{Api}/catalog");
+        await RequireStatus(removed, HttpStatusCode.NotFound);
+        using var removedShort = await client.GetAsync("/api/DiemDanh/catalog");
+        await RequireStatus(removedShort, HttpStatusCode.NotFound);
+
+        async Task<Guid[]> IdsAsync(string path)
+        {
+            using var response = await client.GetAsync(path);
+            await RequireStatus(response, HttpStatusCode.OK);
+            using var json = await CheckInApiFixture.ReadJson(response);
+            return json.RootElement.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToArray();
+        }
+    }
+
+    [LocalDbExcelFact]
     public async Task AutomaticScheduleTickCreatesAndKeepsSameOccurrence()
     {
         var clock = new WebClock(new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero));
@@ -92,7 +135,7 @@ public sealed class CheckInOpsWebTests
     }
 
     [LocalDbExcelFact]
-    public async Task ExistingIdentityCookieCanReadOpsSchedules()
+    public async Task ExistingIdentityCookieCanReadBothWeeklyScheduleRoutes()
     {
         await using var fixture = await CheckInApiFixture.StartAsync();
         var scope = await SeedAsync(fixture);
@@ -104,6 +147,10 @@ public sealed class CheckInOpsWebTests
         await RequireStatus(response, HttpStatusCode.OK);
         using var document = await CheckInApiFixture.ReadJson(response);
         Assert.Empty(document.RootElement.GetProperty("items").EnumerateArray());
+        using var relocated = await fixture.Client.GetAsync($"/api/LichDiemDanh/weekly?yearId={scope.Year}&classId={scope.Class}");
+        await RequireStatus(relocated, HttpStatusCode.OK);
+        using var relocatedDocument = await CheckInApiFixture.ReadJson(relocated);
+        Assert.Equal(document.RootElement.GetRawText(), relocatedDocument.RootElement.GetRawText());
     }
 
     [LocalDbExcelFact]
@@ -133,7 +180,7 @@ public sealed class CheckInOpsWebTests
         await GenerateAsync(client, csrf, scope, Monday, Monday);
         Assert.Equal(initial, await SessionsAsync(client, scope, Monday, Monday));
 
-        using var moved = await SendAsync(client, HttpMethod.Put, $"schedules/{first}/exceptions/{Monday:yyyy-MM-dd}", csrf,
+        using var moved = await SendAsync(client, HttpMethod.Put, $"/api/LichDiemDanh/weekly/{first}/exceptions/{Monday:yyyy-MM-dd}", csrf,
             new { cancelled = false, opensAt = "07:30:00", closesAt = "08:30:00",
                 studentAttendanceEnabled = true, catechistAttendanceEnabled = true });
         Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
@@ -142,6 +189,13 @@ public sealed class CheckInOpsWebTests
         Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
         await GenerateAsync(client, csrf, scope, Monday, Monday);
         var updated = await SessionsAsync(client, scope, Monday, Monday);
+        using var legacyList = await client.GetAsync($"{Api}/sessions?yearId={scope.Year}&classId={scope.Class}&fromDate={Monday:yyyy-MM-dd}&untilDate={Monday:yyyy-MM-dd}");
+        using var shortList = await client.GetAsync($"/api/DiemDanh/sessions?yearId={scope.Year}&classId={scope.Class}&fromDate={Monday:yyyy-MM-dd}&untilDate={Monday:yyyy-MM-dd}");
+        await RequireStatus(legacyList, HttpStatusCode.OK);
+        await RequireStatus(shortList, HttpStatusCode.OK);
+        using var legacyListBody = await CheckInApiFixture.ReadJson(legacyList);
+        using var shortListBody = await CheckInApiFixture.ReadJson(shortList);
+        Assert.Equal(legacyListBody.RootElement.GetRawText(), shortListBody.RootElement.GetRawText());
         var rescheduled = Assert.Single(updated, session => session.Id == firstSession.Id);
         Assert.Equal(Monday.ToDateTime(new(0, 30), DateTimeKind.Utc), rescheduled.OpensAt);
         Assert.True(Assert.Single(updated, session => session.Id == secondSession.Id).Cancelled);
@@ -242,6 +296,10 @@ public sealed class CheckInOpsWebTests
             new { yearId = Guid.NewGuid(), studentId = Guid.NewGuid(), sourceClassId = Guid.NewGuid(),
                 targetClassId = Guid.NewGuid(), effectiveDate = Monday });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var relocated = await fixture.Client.PostAsJsonAsync("/api/GhiDanh/transfers",
+            new { yearId = Guid.NewGuid(), studentId = Guid.NewGuid(), sourceClassId = Guid.NewGuid(),
+                targetClassId = Guid.NewGuid(), effectiveDate = Monday });
+        Assert.Equal(HttpStatusCode.BadRequest, relocated.StatusCode);
     }
 
     [LocalDbExcelFact]
@@ -276,7 +334,7 @@ public sealed class CheckInOpsWebTests
         var past = await CreateManualSessionAsync(client, people.Scope, Monday, previousOpens);
         clock.Now = previousOpens.AddMinutes(1);
         var effective = Monday.AddDays(1);
-        using var transferred = await SendAsync(client, HttpMethod.Post, "transfers", csrf,
+        using var transferred = await SendAsync(client, HttpMethod.Post, "/api/GhiDanh/transfers", csrf,
             new { yearId = people.Scope.Year, studentId = people.Student, sourceClassId = people.Scope.Class,
                 targetClassId = people.NextClass, effectiveDate = effective });
         await RequireStatus(transferred, HttpStatusCode.OK);
@@ -413,6 +471,21 @@ public sealed class CheckInOpsWebTests
         using var logout = await SendAsync(client, HttpMethod.Post, "auth/logout", adminCsrf);
         await RequireStatus(logout, HttpStatusCode.OK);
         var csrf = await LoginAsync(client, operatorEmail);
+        using var allowedClasses = await client.GetAsync($"/api/Lop/attendance?yearId={people.Scope.Year:D}");
+        await RequireStatus(allowedClasses, HttpStatusCode.OK);
+        using var classes = await CheckInApiFixture.ReadJson(allowedClasses);
+        Assert.Equal(people.Scope.Class, Assert.Single(classes.RootElement.EnumerateArray()).GetProperty("id").GetGuid());
+        var scopedQuery = $"yearId={people.Scope.Year:D}&classId={people.Scope.Class:D}&onDate={Monday:yyyy-MM-dd}";
+        using var noDirectory = await client.GetAsync("/api/GiaoLyVien/attendance?" + scopedQuery);
+        await RequireStatus(noDirectory, HttpStatusCode.OK);
+        using var directory = await CheckInApiFixture.ReadJson(noDirectory);
+        Assert.Empty(directory.RootElement.EnumerateArray());
+        using var outsidePeriod = await client.GetAsync(
+            $"/api/ThieuNhi/attendance?yearId={people.Scope.Year:D}&classId={people.Scope.Class:D}&onDate={Monday.AddDays(3):yyyy-MM-dd}");
+        await RequireStatus(outsidePeriod, HttpStatusCode.Forbidden);
+        using var outsideClass = await client.GetAsync(
+            $"/api/GiaoLyVien/attendance?yearId={people.Scope.Year:D}&classId={people.NextClass:D}&onDate={Monday:yyyy-MM-dd}");
+        await RequireStatus(outsideClass, HttpStatusCode.Forbidden);
         using var transfer = await SendAsync(client, HttpMethod.Post, "transfers", csrf,
             new { yearId = people.Scope.Year, studentId = people.Student, sourceClassId = people.Scope.Class,
                 targetClassId = people.NextClass, effectiveDate = Monday.AddDays(1) });
@@ -566,6 +639,17 @@ public sealed class CheckInOpsWebTests
         using var scoped = await SendAsync(client, HttpMethod.Post, "assignments", adminCsrf,
             original with { catechistId = people.Teacher, untilDate = Monday.AddDays(7) });
         await RequireStatus(scoped, HttpStatusCode.OK);
+        var updatedUntil = original.untilDate.AddDays(1);
+        using var missingCsrf = await client.PutAsJsonAsync($"{Api}/assignments/{id}", original with { untilDate = updatedUntil });
+        await RequireStatus(missingCsrf, HttpStatusCode.BadRequest);
+        using var updated = await SendAsync(client, HttpMethod.Put, $"assignments/{id}", adminCsrf,
+            original with { untilDate = updatedUntil });
+        await RequireStatus(updated, HttpStatusCode.OK);
+        using var listed = await client.GetAsync($"{Api}/assignments?yearId={people.Scope.Year}&classId={people.Scope.Class}");
+        await RequireStatus(listed, HttpStatusCode.OK);
+        using var list = await CheckInApiFixture.ReadJson(listed);
+        var saved = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetGuid() == id);
+        Assert.Equal(updatedUntil, saved.GetProperty("untilDate").Deserialize<DateOnly>());
         using var logout = await SendAsync(client, HttpMethod.Post, "auth/logout", adminCsrf);
         await RequireStatus(logout, HttpStatusCode.OK);
 
@@ -577,7 +661,7 @@ public sealed class CheckInOpsWebTests
         {
             var db = services.GetRequiredService<AppDbContext>();
             var row = await db.CatechistAssignments.AsNoTracking().SingleAsync(assignment => assignment.Id == id);
-            Assert.Equal(Monday.AddMonths(1), row.UntilDate);
+            Assert.Equal(updatedUntil, row.UntilDate);
         });
     }
 
@@ -686,7 +770,7 @@ public sealed class CheckInOpsWebTests
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string route, string token, object? body = null)
     {
-        using var request = new HttpRequestMessage(method, $"{Api}/{route}");
+        using var request = new HttpRequestMessage(method, route.StartsWith('/') ? route : $"{Api}/{route}");
         request.Headers.Add("X-CSRF-TOKEN", token);
         if (body is not null) request.Content = JsonContent.Create(body);
         return await client.SendAsync(request);

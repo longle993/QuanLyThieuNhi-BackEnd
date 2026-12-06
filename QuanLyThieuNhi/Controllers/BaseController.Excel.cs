@@ -1,3 +1,4 @@
+using QuanLyThieuNhi.Models.Requests;
 using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -5,11 +6,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Application.Commands.Excel.Import;
-using QuanLyThieuNhi.Application.Commands.Excel.Export;
 using QuanLyThieuNhi.Application.Models;
 using QuanLyThieuNhi.Authorization;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
-using QuanLyThieuNhi.Models.Interfaces;
 using QuanLyThieuNhi.Persistence.Identity;
 
 namespace QuanLyThieuNhi.Controllers;
@@ -20,17 +19,17 @@ public abstract partial class BaseController
     protected const int ExcelRequestLimit = ExcelFileLimit + 64 * 1024;
     protected const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-    protected async Task<IActionResult> DownloadExcel(ExcelResource resource, string templateId, ExcelExportFilter? filter, CancellationToken ct)
+    protected async Task<IActionResult> DownloadExcel(IRequest<ExcelDownload> request, CancellationToken ct)
     {
-        var request = new ExcelDownloadApiRequest(resource, templateId, filter);
-        var download = await SendAsync(request.ToRequest(), ct);
+        var download = await Handler(request, ct);
         return File(download.Content, ExcelContentType, download.Name);
     }
 
-    protected async Task<ActionResult<ApiResult<ExcelReport>>> ImportExcel(ExcelResource resource, string function, string templateId,
-        Guid? year, ExcelMode mode, IFormFile file, bool commit, string? key, CancellationToken ct)
+    protected async Task<ActionResult<ApiResult<ExcelReport>>> ImportExcel(ExcelResource resource, string function, ExcelImportRequest request,
+        bool commit, string? key, CancellationToken ct)
     {
-        if (mode == ExcelMode.Replace)
+        var file = request.File;
+        if (request.Mode == ExcelMode.Replace)
         {
             var authorization = HttpContext.RequestServices.GetRequiredService<IAuthorizationService>();
             if (!(await authorization.AuthorizeAsync(User, HttpContext,
@@ -47,8 +46,7 @@ public abstract partial class BaseController
         var userId = Guid.TryParse(manager.GetUserId(User), out var id) ? id : (Guid?)null;
         using var buffer = new MemoryStream((int)file.Length);
         await file.CopyToAsync(buffer, ct);
-        var request = new ExcelImportApiRequest(resource, templateId, year, mode, buffer.ToArray(), commit, userId, key);
-        var report = await SendAsync(request.ToRequest(), ct);
+        var report = await Handler(request.ToRequest(resource, buffer.ToArray(), commit, userId, key), ct);
 
         if (commit && !report.Committed)
         {
@@ -59,18 +57,5 @@ public abstract partial class BaseController
         }
 
         return Ok(ApiResult<ExcelReport>.Success(report));
-    }
-
-    private sealed record ExcelDownloadApiRequest(ExcelResource Resource, string TemplateId, ExcelExportFilter? Filter) : IApiRequest<ExcelDownload>
-    {
-        public IRequest<ExcelDownload> ToRequest() => Filter is null
-            ? new GetExcelImportTemplateQuery(Resource, TemplateId)
-            : new ExportExcelQuery(Resource, TemplateId, Filter);
-    }
-
-    private sealed record ExcelImportApiRequest(ExcelResource Resource, string TemplateId, Guid? Year, ExcelMode Mode, byte[] Content,
-        bool Commit, Guid? UserId, string? Key) : IApiRequest<ExcelReport>
-    {
-        public IRequest<ExcelReport> ToRequest() => new ImportExcelCommand(Resource, TemplateId, Year, Mode, Content, Commit, UserId, Key);
     }
 }

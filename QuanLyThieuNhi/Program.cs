@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using QuanLyThieuNhi.Application;
@@ -6,6 +7,7 @@ using QuanLyThieuNhi.Authorization;
 using QuanLyThieuNhi.Domain.Entities.Authorization;
 using QuanLyThieuNhi.Installers;
 using QuanLyThieuNhi.Middleware;
+using QuanLyThieuNhi.Models.Requests;
 using QuanLyThieuNhi.Persistence;
 using QuanLyThieuNhi.Persistence.Identity;
 using QuanLyThieuNhi.Persistence.Seed;
@@ -30,8 +32,10 @@ builder.Services.AddControllers()
     {
         options.InvalidModelStateResponseFactory = context =>
         {
+            var checkInWebEndpoint = context.ActionDescriptor.EndpointMetadata.OfType<IAuthorizeData>()
+                .Any(authorize => authorize.Policy == CheckInOpsAccess.CookiePolicy);
             if (context.HttpContext.Request.Path.StartsWithSegments("/api/v1") ||
-                context.HttpContext.Request.Path.StartsWithSegments("/api/checkin-ops"))
+                context.HttpContext.Request.Path.StartsWithSegments("/api/checkin-ops") || checkInWebEndpoint)
             {
                 var message = context.ModelState.Values.SelectMany(value => value.Errors)
                     .Select(error => error.ErrorMessage).FirstOrDefault() ?? "Dữ liệu không hợp lệ.";
@@ -51,7 +55,15 @@ builder.Services.AddControllers()
         };
     });
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddOperationTransformer((operation, context, _) =>
+{
+    var isExcelTemplateParameter = context.Description.ParameterDescriptions.Any(parameter =>
+        parameter.Name == "templateId" && parameter.ModelMetadata?.ContainerType is { } requestType &&
+        typeof(ExcelTemplateRequest).IsAssignableFrom(requestType));
+    if (isExcelTemplateParameter && operation.Parameters?.FirstOrDefault(parameter => parameter.Name == "templateId") is Microsoft.OpenApi.OpenApiParameter template)
+        template.Required = true;
+    return Task.CompletedTask;
+}));
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 

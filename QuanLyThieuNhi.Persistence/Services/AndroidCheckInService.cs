@@ -1,6 +1,4 @@
 using System.Data;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using QuanLyThieuNhi.Application.Commands.Android;
@@ -18,11 +16,11 @@ internal sealed class AndroidCheckInService(AppDbContext db, AndroidAttendanceQu
         if (credential.Length is < 1 or > 512 ||
             request.ClientRequestId.Length is < 1 or > 120 || string.IsNullOrWhiteSpace(request.ClientRequestId) ||
             request.Method is not ("QR" or "Barcode"))
-            throw new AndroidFailure(400, "VALIDATION_ERROR", "Mã thẻ, khóa yêu cầu hoặc cách điểm danh không hợp lệ.");
+            throw AndroidFailure.Validation("Mã thẻ, khóa yêu cầu hoặc cách điểm danh không hợp lệ.");
 
-        var key = Hash(request.ClientRequestId);
-        var credentialHash = Hash(credential);
-        var fingerprint = Hash(JsonSerializer.Serialize(new { request.SessionId, request.PersonType, credentialHash, request.Method }));
+        var key = Sha256Hex.FromUtf8(request.ClientRequestId);
+        var credentialHash = Sha256Hex.FromUtf8(credential);
+        var fingerprint = Sha256Hex.FromUtf8(JsonSerializer.Serialize(new { request.SessionId, request.PersonType, credentialHash, request.Method }));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await AttendanceTransactions.LockAsync(db, $"attendance-receipt:{request.ActorId:D}:{key}", ct);
         await AttendanceTransactions.LockAsync(db, $"attendance-session:{request.SessionId:D}", ct);
@@ -115,5 +113,4 @@ internal sealed class AndroidCheckInService(AppDbContext db, AndroidAttendanceQu
     private static AndroidFailure InvalidCredential() =>
         new(400, "CREDENTIAL_INVALID", "Thẻ không hợp lệ hoặc đã được thu hồi.");
 
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

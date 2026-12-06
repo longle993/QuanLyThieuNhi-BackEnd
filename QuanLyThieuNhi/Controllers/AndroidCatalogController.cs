@@ -1,4 +1,4 @@
-using System.Security.Claims;
+using QuanLyThieuNhi.Models.Requests.Android;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuanLyThieuNhi.Application.Queries.Android;
@@ -14,5 +14,5 @@ public sealed class AndroidCatalogController : BaseController
 {
     [HttpGet("years")]
     public Task<AndroidItems<AndroidYear>> Years(CancellationToken ct) =>
-        SendAsync(new AndroidYears(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!)), ct);
+        Handler(new ListAndroidYearsRequest(), ct);
 }

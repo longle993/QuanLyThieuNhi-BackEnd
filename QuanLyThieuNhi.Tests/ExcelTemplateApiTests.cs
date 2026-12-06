@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using QuanLyThieuNhi.Application.Commands.Excel;
 using QuanLyThieuNhi.Application.Interfaces;
+using QuanLyThieuNhi.Authorization;
 using QuanLyThieuNhi.Controllers;
 using QuanLyThieuNhi.Domain.Constants.Authorization;
 using QuanLyThieuNhi.Domain.Entities.UserEntities;
@@ -291,6 +292,10 @@ public sealed class ExcelTemplateApiTests
         content.Add(new ByteArrayContent(bytes), "file", "template.xlsx");
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = content };
         request.Headers.Add("Idempotency-Key", "fixture");
+        using var csrf = await client.GetAsync("/api/checkin-ops/auth/csrf");
+        csrf.EnsureSuccessStatusCode();
+        using var token = await CheckInApiFixture.ReadJson(csrf);
+        request.Headers.Add("X-CSRF-TOKEN", token.RootElement.GetProperty("requestToken").GetString());
         return await client.SendAsync(request);
     }
 
@@ -312,6 +317,8 @@ public sealed class ExcelTemplateApiTests
                 $@"Server=(localdb)\MSSQLLocalDB;Database=ExcelXmlApiTests_{Guid.NewGuid():N};Integrated Security=true;TrustServerCertificate=true";
             builder.Services.InstallServicesInAssembly(builder.Configuration);
             builder.Services.AddControllers().AddApplicationPart(typeof(LopController).Assembly);
+            builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
+            builder.Services.AddScoped<CheckInOpsAntiforgery>();
             builder.Services.AddExceptionHandler<ApiExceptionHandler>();
             builder.Services.AddProblemDetails();
             builder.Services.AddHttpContextAccessor();

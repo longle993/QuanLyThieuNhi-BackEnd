@@ -16,6 +16,10 @@ public sealed class CheckInOpsAccountsTests
 
         using var login = await PostAsync("auth/login", new { email = CheckInApiFixture.Email, password = CheckInApiFixture.Password });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        using var currentUser = await client.GetAsync("api/Auth/me");
+        Assert.Equal(HttpStatusCode.OK, currentUser.StatusCode);
+        using var accountsOnControllerRoute = await client.GetAsync("api/Account/accounts");
+        Assert.Equal(HttpStatusCode.OK, accountsOnControllerRoute.StatusCode);
         using var withoutCsrf = await client.PostAsJsonAsync("api/checkin-ops/admin/accounts", new { });
         Assert.Equal(HttpStatusCode.BadRequest, withoutCsrf.StatusCode);
 

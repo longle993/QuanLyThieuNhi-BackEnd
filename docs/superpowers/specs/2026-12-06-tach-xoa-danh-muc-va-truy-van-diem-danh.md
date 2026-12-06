@@ -1,0 +1,6 @@
+# Tách xóa danh mục và truy vấn danh mục điểm danh
+
+- `NamHocController`, `LopController`, `ThieuNhiController` và `GiaoLyVienController` dùng request HTTP và request MediatR thuộc từng nhóm tài nguyên. Mỗi nhóm có handler xem trước, xóa có kiểm tra phụ thuộc và truy vấn danh mục điểm danh tương ứng. Các action chuyển cho handler và dùng lại kiểm tra quyền chung của xóa hàng loạt.
+- Bỏ `CatalogBulkDelete.cs`, `OpsPeople.cs` và các request tổng hợp đã được thay thế. Đặt điều phối xóa và hợp đồng kiểm tra phụ thuộc ở nhóm danh mục dùng chung. Giữ một giao dịch serializable, kiểm tra lại phụ thuộc trước khi xóa, thứ tự ID và lệnh xóa hiện tại của từng tài nguyên.
+- Danh mục điểm danh chỉ đọc. Đặt phần truy vấn dùng chung dưới tên mô tả danh mục điểm danh, bỏ `IOpsPeople` và `CheckInOpsPeople`. Giữ cách lọc theo actor, năm, lớp, ngày và quyền; giữ tên DTO hiện có khi tên đó xuất hiện trong OpenAPI.
+- Giữ nguyên mọi HTTP method, route và alias đang có, query/body, cookie, CSRF, quyền, mã lỗi và cấu trúc phản hồi. Xóa đơn Năm học/Lớp giữ `404` cho ID không tồn tại. Xóa đơn Thiếu nhi/Giáo lý viên và xóa hàng loạt giữ hành vi xung đột hiện tại. CheckInApp Web và Android tiếp tục dùng hợp đồng hiện có.

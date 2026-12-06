@@ -45,14 +45,14 @@ Bắt đầu từ route của nghiệp vụ trong [bản đồ nghiệp vụ](..
 
 ```powershell
 $graphifyPython = Join-Path $env:LOCALAPPDATA 'QLTN-Graphify/venv/Scripts/python.exe'
-& $graphifyPython -m graphify explain 'CheckInOpsController.CheckInStudent' --graph $scan.graphJson
+& $graphifyPython -m graphify explain 'ThieuNhiController.CheckInStudent' --graph $scan.graphJson
 & $graphifyPython -m graphify explain 'GiaoLyVienController.CommitImport' --graph $scan.graphJson
 & $graphifyPython -m graphify explain 'BaseController.ImportExcel' --graph $scan.graphJson
 ```
 
 | Luồng | Các bước cần mở và đối chiếu |
 | --- | --- |
-| Quét thẻ thiếu nhi trên Web | [Action CheckInStudent](../../QuanLyThieuNhi/Controllers/CheckInOpsScanController.cs) tạo `AndroidCheckInApiRequest`. Kiểm tra command và handler tại [RecordAndroidCheckIn.cs](../../QuanLyThieuNhi.Application/Commands/Android/RecordAndroidCheckIn.cs), rồi xác nhận `IAndroidCheckIn` được gắn với `AndroidCheckInService` trong [đăng ký Persistence](../../QuanLyThieuNhi.Persistence/DependencyInjection.cs). |
+| Quét thẻ thiếu nhi trên Web | [Action CheckInStudent](../../QuanLyThieuNhi/Controllers/ThieuNhiController.cs) nhận `AndroidStudentCheckInRequest`. Kiểm tra command và handler tại [RecordAndroidCheckIn.cs](../../QuanLyThieuNhi.Application/Commands/Android/RecordAndroidCheckIn.cs), rồi xác nhận `IAndroidCheckIn` được gắn với `AndroidCheckInService` trong [đăng ký Persistence](../../QuanLyThieuNhi.Persistence/DependencyInjection.cs). |
 | Xác nhận nhập Excel giáo lý viên | [Action CommitImport](../../QuanLyThieuNhi/Controllers/GiaoLyVienController.Excel.cs) gọi [BaseController.ImportExcel](../../QuanLyThieuNhi/Controllers/BaseController.Excel.cs). Theo [ImportExcelCommand và handler](../../QuanLyThieuNhi.Application/Commands/Excel/Import/ImportExcelCommand.cs), sau đó xác nhận đăng ký `IExcelStore` trong [Persistence](../../QuanLyThieuNhi.Persistence/DependencyInjection.cs) và `IExcelWorkbook` trong [Infrastructure](../../QuanLyThieuNhi.Infrastructure/DependencyInjection.cs). |
 
 Nếu có nhiều ký hiệu trùng tên, dùng dạng `đường/dẫn/file.cs::TênKýHiệu` hoặc ID nút từ kết quả Graphify. `path` cho biết cách các ký hiệu nối trên đồ thị. Cạnh `contains` hoặc `imports` có thể đi qua namespace chung, kể cả khi mang nhãn `EXTRACTED`. Đọc trực tiếp binding, policy, đăng ký MediatR và DI, rồi kiểm tra hành vi qua test.

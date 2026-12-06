@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using QuanLyThieuNhi.Application.Commands.Android;
@@ -41,7 +40,7 @@ public sealed class AndroidAuthService(AppDbContext db, UserManager<ApplicationU
         var session = new AndroidAuthSession
         {
             UserId = user.Id,
-            RefreshHash = Hash(refresh),
+            RefreshHash = Sha256Hex.FromUtf8(refresh),
             ExpiresAtUtc = now.AddDays(30),
             SecurityStamp = user.SecurityStamp ?? ""
         };
@@ -55,14 +54,14 @@ public sealed class AndroidAuthService(AppDbContext db, UserManager<ApplicationU
     public async Task<AndroidTokens> RefreshAsync(string refreshToken, CancellationToken ct)
     {
         var now = TimeProvider.System.GetUtcNow();
-        var hash = Hash(refreshToken);
+        var hash = Sha256Hex.FromUtf8(refreshToken);
         var current = await db.AndroidAuthSessions.AsNoTracking().SingleOrDefaultAsync(x =>
             x.RefreshHash == hash && x.RevokedAtUtc == null && x.ExpiresAtUtc > now, ct);
         if (current is null || await EligibleUserAsync(current, ct) is not { } user)
             throw AndroidFailure.Unauthorized();
 
         var replacement = NewRefresh();
-        var replacementHash = Hash(replacement);
+        var replacementHash = Sha256Hex.FromUtf8(replacement);
         var response = await BuildAsync(user, current, replacement, now, ct);
         var changed = await db.AndroidAuthSessions
             .Where(x => x.Id == current.Id && x.RefreshHash == hash && x.RevokedAtUtc == null && x.ExpiresAtUtc > now)
@@ -144,5 +143,4 @@ public sealed class AndroidAuthService(AppDbContext db, UserManager<ApplicationU
     }
 
     private static string NewRefresh() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

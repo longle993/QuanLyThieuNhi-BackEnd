@@ -46,11 +46,11 @@ internal sealed class CheckInOpsCorrections(AppDbContext db, AndroidAttendanceQu
         var input = request.Input;
         var reason = input.Reason?.Trim();
         if (reason is not { Length: > 0 and <= 500 } || request.PersonId == Guid.Empty)
-            throw Validation("Cần nhập lý do chỉnh sửa từ 1 đến 500 ký tự.");
+            throw AndroidFailure.Validation("Cần nhập lý do chỉnh sửa từ 1 đến 500 ký tự.");
         var arrival = input.CheckedInAtUtc?.ToUniversalTime();
         var departure = input.CheckedOutAtUtc?.ToUniversalTime();
         if (input.Present ? arrival is null || departure < arrival : arrival is not null || departure is not null)
-            throw Validation("Giờ vào, giờ ra không phù hợp với trạng thái có mặt.");
+            throw AndroidFailure.Validation("Giờ vào, giờ ra không phù hợp với trạng thái có mặt.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await AttendanceTransactions.LockAsync(db, $"attendance-session:{request.SessionId:D}", ct);
@@ -106,5 +106,4 @@ internal sealed class CheckInOpsCorrections(AppDbContext db, AndroidAttendanceQu
     private static OpsAttendanceRecord ToDto(AttendanceRecord row) =>
         new(row.Id, row.Version, row.Present, row.CheckedInAtUtc, row.CheckedOutAtUtc,
             row.PersonType.ToString(), row.PersonId, row.UpdatedAtUtc);
-    private static AndroidFailure Validation(string message) => new(400, "VALIDATION_ERROR", message);
 }
